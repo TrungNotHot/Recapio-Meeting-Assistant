@@ -1,0 +1,37 @@
+# Pre-commit configuration for Recapio
+default_install_hook_types: [commit-msg, pre-commit]
+default_stages: [pre-commit]
+# docs/raw/ is the immutable source layer of the wiki: never auto-fix it
+exclude: ^docs/raw/
+
+repos:
+  # 1. Commitizen: Enforce Conventional Commits (feat:, fix:, docs:, refactor:...)
+  - repo: https://github.com/commitizen-tools/commitizen
+    rev: v4.4.1
+    hooks:
+      - id: commitizen
+        stages: [commit-msg]
+
+  # 2. Basic file and syntax sanitization hooks
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-json
+        exclude: tsconfig\.json$
+      - id: check-toml
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+      - id: check-added-large-files
+        args: [--maxkb=2000]
+      - id: check-merge-conflict
+      - id: detect-private-key
+
+  # 3. Ruff: Ultra-fast Python Linter & Formatter
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.16.6
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format

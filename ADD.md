@@ -24,7 +24,7 @@ Recapio là trợ lý họp cho Discord: ghi lại cuộc họp voice thành ch�
 | F3 | Mỗi câu nói được chuyển thành chữ, kèm người nói và thời gian |
 | F4 | Web hiện transcript trực tiếp |
 | F5 | Đăng nhập bằng Discord. Chỉ người tham gia cuộc họp được xem |
-| F6 | Tạo biên bản (tóm tắt, ý chính, việc cần làm) và xuất PDF |
+| F6 | Khi cuộc họp kết thúc, tự tạo biên bản (tóm tắt, ý chính, việc cần làm) và gửi link vào kênh. Trên web tạo lại và xuất PDF được |
 | F7 | Hỏi AI về đoạn transcript được chọn |
 
 ### 2.2 Chất lượng
@@ -113,7 +113,7 @@ Web và API đi chung một địa chỉ `*.workers.dev`, nên không cần doma
 
 | Module | Việc |
 |---|---|
-| `commands` | `/record`, `/stop` |
+| `commands` | `/record`, `/stop`. Khi `/stop`: gửi hết câu còn trong hàng đợi, đóng cuộc họp, đăng link biên bản |
 | `receiver` | Nhận Opus theo từng người (DAVE được giải mã trong thư viện) |
 | `segmenter` | Mỗi người một bộ đệm; ngắt khi im lặng ~0,5s hoặc dài ~15s; bỏ đoạn quá ngắn |
 | `sender` | Đóng gói wav 16 kHz mono, gửi kèm `utteranceId`, thử lại có giãn cách |
@@ -129,7 +129,7 @@ Hàng đợi nằm trong bộ nhớ: bot khởi động lại thì mất các c�
 | `transcribe` | Giao diện `Transcriber(audio) -> text`; bản đầu dùng binding Workers AI |
 | `records` | Đọc, ghi D1 |
 | `realtime` | Durable Object `MeetingRoom`, dùng WebSocket hibernation |
-| `summary` | Ghép transcript kèm tên người nói, gọi Gemini, lưu biên bản |
+| `summary` | Chạy khi đóng cuộc họp hoặc khi người dùng bấm tạo lại: ghép transcript kèm tên người nói, gọi Gemini, lưu biên bản |
 
 Việc nặng CPU (xử lý audio) để ở bot; backend chỉ chuyển tiếp dữ liệu.
 
@@ -139,7 +139,7 @@ Việc nặng CPU (xử lý audio) để ở bot; backend chỉ chuyển tiếp 
 |---|---|
 | Đăng nhập | Chuyển sang Discord |
 | Danh sách cuộc họp | Các cuộc họp người dùng đã tham gia |
-| Phòng họp | Transcript trực tiếp, hỏi AI, kết thúc và xem biên bản |
+| Phòng họp | Transcript trực tiếp, hỏi AI, xem, tạo lại và xuất biên bản |
 
 Build bằng `@opennextjs/cloudflare`. Entry Worker tùy biến chuyển `/v1/*`, gồm cả WebSocket, sang backend trước khi vào Next.js. Trình duyệt chỉ dùng đường dẫn tương đối.
 
@@ -198,12 +198,13 @@ erDiagram
 |---|---|---|---|
 | `POST /bot/v1/meetings` | bot | bot token | Mở cuộc họp |
 | `POST /bot/v1/meetings/{id}/utterances` | bot | bot token | Gửi một câu (wav, `utteranceId`, người nói, thời gian) |
-| `POST /bot/v1/meetings/{id}/end` | bot | bot token | Đóng cuộc họp |
+| `POST /bot/v1/meetings/{id}/end` | bot | bot token | Đóng cuộc họp và tạo biên bản |
 | `GET /v1/auth/login`, `GET /v1/auth/callback` | trình duyệt | công khai | Đăng nhập |
 | `GET /v1/meetings` | trình duyệt | JWT | Danh sách |
 | `GET /v1/meetings/{id}/utterances` | trình duyệt | JWT + quyền | Lịch sử |
 | `GET /v1/meetings/{id}/ws` | trình duyệt | JWT + quyền | Nhận câu mới |
-| `POST /v1/meetings/{id}/summary` | trình duyệt | JWT + quyền | Tạo biên bản |
+| `GET /v1/meetings/{id}/summary` | trình duyệt | JWT + quyền | Xem biên bản |
+| `POST /v1/meetings/{id}/summary` | trình duyệt | JWT + quyền | Tạo lại biên bản |
 | `POST /v1/meetings/{id}/ask` | trình duyệt | JWT + quyền | Hỏi AI |
 | `GET /v1/health` | giám sát | công khai | Kiểm tra sống |
 
@@ -238,24 +239,30 @@ Nếu Workers AI lỗi, backend trả 503 và bot gửi lại. Nếu hết hạn
 
 Các câu có thể về không đúng thứ tự, nên web sắp xếp theo `started_at`.
 
-### 8.2 Tạo biên bản
+### 8.2 Tạo biên bản khi họp xong
 
 ```mermaid
 sequenceDiagram
-    participant B as trình duyệt
+    participant O as bot
     participant A as backend
     participant P as D1
     participant G as Gemini
+    participant B as trình duyệt
 
-    B->>A: POST summary
-    A->>A: kiểm tra quyền
-    A->>P: đọc câu nói và tên người nói
+    O->>O: /stop, gửi hết câu còn trong hàng đợi
+    O->>A: POST end
+    A->>P: đóng cuộc họp, đọc câu nói và tên người nói
     A->>G: prompt kèm transcript
     G-->>A: biên bản
     A->>P: lưu
+    A-->>O: kết quả
+    O->>O: đăng link vào kênh
+    B->>A: GET summary
     A-->>B: biên bản
     B->>B: xuất PDF
 ```
+
+Gemini lỗi thì cuộc họp vẫn đóng và transcript còn nguyên; bot đăng link, người dùng bấm tạo lại trên web. "Hỏi AI" là chức năng riêng, dùng được cả trong lúc họp.
 
 ## 9. Triển khai
 

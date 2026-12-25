@@ -1,4 +1,4 @@
-# Smart Meeting Assistant for Discord
+# Recapio
 
 Hệ thống trợ lý thông minh cho cuộc họp Discord với khả năng ghi âm, chuyển đổi giọng nói thành văn bản và tóm tắt nội dung.
 

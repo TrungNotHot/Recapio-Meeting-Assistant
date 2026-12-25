@@ -1,0 +1,71 @@
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: recapio-backend
+  labels:
+    cloud.googleapis.com/location: asia-southeast1
+  annotations:
+    run.googleapis.com/ingress: all
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/maxScale: '3'
+        autoscaling.knative.dev/minScale: '0'
+        run.googleapis.com/allow-unauthenticated: "true"
+    spec:
+      containerConcurrency: 50
+      timeoutSeconds: 120
+      serviceAccountName: 719882175475-compute@developer.gserviceaccount.com
+      containers:
+      - name: recapio-backend-api
+        image: asia-southeast1-docker.pkg.dev/thesis21kdl/recapio-backend/recapio-backend:latest
+        ports:
+        - name: http1
+          containerPort: 6065
+        env:
+        - name: DB_ADDR
+          valueFrom:
+            secretKeyRef:
+              name: recapio-backend-db-addr
+              key: latest
+        - name: ENV
+          value: "production"
+        - name: DB_MAX_OPEN_CONNS
+          value: "30"
+        - name: DB_MAX_IDLE_CONNS
+          value: "30"
+        - name: DB_MAX_IDLE_TIME
+          value: "15m"
+        - name: DISCORD_CLIENT_ID
+          valueFrom:
+            secretKeyRef:
+              name: recapio-backend-discord-client-id
+              key: latest
+        - name: DISCORD_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: recapio-backend-discord-client-secret
+              key: latest
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: recapio-backend-jwt-secret
+              key: latest
+        resources:
+          limits:
+            cpu: 1000m
+            memory: 2Gi
+          requests:
+            cpu: 100m
+            memory: 256Mi
+        livenessProbe:
+          httpGet:
+            path: /v1/health
+            port: 6065
+          initialDelaySeconds: 30
+          periodSeconds: 60
+          timeoutSeconds: 10
+  traffic:
+  - percent: 100
+    latestRevision: true

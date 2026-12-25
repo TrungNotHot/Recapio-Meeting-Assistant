@@ -1,8 +1,8 @@
 # Pre-commit configuration for Recapio
 default_install_hook_types: [commit-msg, pre-commit]
 default_stages: [pre-commit]
-# docs/raw/ is the immutable source layer of the wiki: never auto-fix it
-exclude: ^docs/raw/
+# docs/ is the knowledge vault: pre-commit skips it
+exclude: ^docs/
 
 repos:
   # 1. Commitizen: Enforce Conventional Commits (feat:, fix:, docs:, refactor:...)

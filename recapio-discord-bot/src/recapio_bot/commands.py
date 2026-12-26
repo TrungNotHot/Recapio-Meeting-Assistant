@@ -59,6 +59,20 @@ async def _create_transcript_thread(
         return None, False
 
 
+def format_help_text(frontend_url: str) -> str:
+    return (
+        "**Recapio Commands**\n"
+        "- `/record [language]` — Join your voice channel and start transcribing "
+        "(`Vietnamese (VN)` default, `English (EN)`, or `Auto-detect`). "
+        "Run from a text channel to create a transcript thread.\n"
+        "- `/stop` — Stop recording, flush pending audio, and end the meeting.\n"
+        "- `/help` — Show this message.\n\n"
+        f"**Web Workspace:** {frontend_url}/main\n"
+        "Only people who joined the voice channel during the meeting can view its transcript. "
+        "No audio is stored—only text."
+    )
+
+
 def build_bot(config: BotConfig) -> discord.Bot:
     intents = discord.Intents.default()
     intents.voice_states = True
@@ -94,7 +108,7 @@ def build_bot(config: BotConfig) -> discord.Bot:
     async def on_quota_exceeded(meeting_id: str) -> None:
         m = meetings_by_id.get(meeting_id)
         if m:
-            await m.text_channel.send("Đã hết hạn mức nhận dạng hôm nay (HTTP 429). Tạm dừng gửi audio.")
+            await m.text_channel.send("Daily transcription quota reached (HTTP 429). Audio upload paused.")
 
     sender = UtteranceSender(
         config.backend_url,
@@ -168,13 +182,23 @@ def build_bot(config: BotConfig) -> discord.Bot:
     async def on_recording_stopped(_sink: MeetingSink, _guild_id: int) -> None:
         pass
 
-    @bot.slash_command(description="Vao kenh voice va bat dau ghi cuoc hop")
-    async def record(ctx: discord.ApplicationContext) -> None:
+    @bot.slash_command(description="Join your voice channel and start recording")
+    @discord.option(
+        "language",
+        description="Transcription language",
+        choices=[
+            discord.OptionChoice(name="Vietnamese (VN)", value="vi"),
+            discord.OptionChoice(name="English (EN)", value="en"),
+            discord.OptionChoice(name="Auto-detect", value="auto"),
+        ],
+        default="vi",
+    )
+    async def record(ctx: discord.ApplicationContext, language: str = "vi") -> None:
         if not ctx.author.voice or not ctx.author.voice.channel:
-            await ctx.respond("Bạn cần vào một kênh voice trước.", ephemeral=True)
+            await ctx.respond("Join a voice channel first.", ephemeral=True)
             return
         if ctx.guild_id in meetings:
-            await ctx.respond("Đang ghi trong server này rồi.", ephemeral=True)
+            await ctx.respond("Already recording in this server.", ephemeral=True)
             return
 
         await ctx.defer()
@@ -188,6 +212,7 @@ def build_bot(config: BotConfig) -> discord.Bot:
             channel_id=str(vc_channel.id),
             channel_name=vc_channel.name,
             started_by=str(ctx.author.id),
+            language=language,
             participants=participants,
         )
 
@@ -216,16 +241,17 @@ def build_bot(config: BotConfig) -> discord.Bot:
         sink = MeetingSink(meeting_id, segmenter, asyncio.get_running_loop(), sender.enqueue)
         vc.start_recording(sink, on_recording_stopped, ctx.guild_id)
 
-        where = f" trong {thread.mention}" if thread else ""
+        where = f" in {thread.mention}" if thread else ""
+        lang_label = {"vi": "VN", "en": "EN", "auto": "AUTO"}.get(language, language.upper())
         await ctx.followup.send(
-            f"🔴 Đã bắt đầu ghi âm kênh **{vc_channel.name}**{where}. Gọi `/stop` để kết thúc.",
+            f"🔴 Recording **{vc_channel.name}** ({lang_label}){where}. Run `/stop` to finish.",
         )
 
-    @bot.slash_command(description="Dung ghi, gui not cau con lai va dong cuoc hop")
+    @bot.slash_command(description="Stop recording, flush pending audio, and end the meeting")
     async def stop(ctx: discord.ApplicationContext) -> None:
         m = meetings.pop(ctx.guild_id, None)
         if not m:
-            await ctx.respond("Không có phiên ghi nào đang chạy.", ephemeral=True)
+            await ctx.respond("No active recording in this server.", ephemeral=True)
             return
         await ctx.defer()
         if m.vc.is_recording():
@@ -238,7 +264,11 @@ def build_bot(config: BotConfig) -> discord.Bot:
         if m.vc.is_connected():
             await m.vc.disconnect()
         await ctx.followup.send(
-            f"Đã kết thúc cuộc họp. Xem transcript tại: {config.frontend_url}/main",
+            f"Meeting ended. View transcript at: {config.frontend_url}/main",
         )
+
+    @bot.slash_command(description="Show Recapio bot commands and usage")
+    async def help(ctx: discord.ApplicationContext) -> None:
+        await ctx.respond(format_help_text(config.frontend_url), ephemeral=True)
 
     return bot

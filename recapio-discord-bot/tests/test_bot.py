@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 import httpx
 import numpy as np
+from recapio_bot.commands import format_help_text
 from recapio_bot.receiver import MeetingSink
 from recapio_bot.segmenter import BYTES_PER_SEC_IN, SAMPLE_RATE_OUT, UtteranceSegmenter
 from recapio_bot.sender import UtteranceSender
@@ -66,7 +67,7 @@ def test_sender_retries_503_and_stops_on_429() -> None:
             if len(attempts) == 1:
                 return httpx.Response(503, json={"error": "temp"})
             if len(attempts) == 2:
-                return httpx.Response(201, json={"utterance": {"content": "xin chao"}})
+                return httpx.Response(201, json={"utterance": {"content": "hello world"}})
             return httpx.Response(429, json={"error": "quota"})
 
         async def on_tx(mid: str, seg, text: str) -> None:
@@ -99,7 +100,7 @@ def test_sender_retries_503_and_stops_on_429() -> None:
         assert len(attempts) == 2
         assert seg1.utterance_id in attempts[0]
         assert seg1.utterance_id in attempts[1]
-        assert transcribed == [("m1", "xin chao")]
+        assert transcribed == [("m1", "hello world")]
 
         sender.enqueue("m1", seg2)
         await sender.drain()
@@ -131,3 +132,39 @@ def test_meeting_sink_accepts_voicedata_and_member() -> None:
         assert captured[0][1].speaker_name == "Alice"
 
     asyncio.run(run())
+
+
+def test_sender_create_meeting_sends_language() -> None:
+    async def run() -> None:
+        payloads: list[dict] = []
+
+        def handler(req: httpx.Request) -> httpx.Response:
+            import json
+
+            payloads.append(json.loads(req.content.decode("utf-8")))
+            return httpx.Response(201, json={"id": "m-en", "language": "en"})
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        sender = UtteranceSender("https://example.test", "secret", client=client, backoff_base=0.0)
+        mid = await sender.create_meeting(
+            guild_id="1",
+            guild_name="G",
+            channel_id="2",
+            channel_name="C",
+            started_by="3",
+            language="en",
+            participants=[],
+        )
+        assert mid == "m-en"
+        assert payloads[0]["language"] == "en"
+        await client.aclose()
+
+    asyncio.run(run())
+
+
+def test_format_help_text_lists_commands_and_url() -> None:
+    text = format_help_text("https://example.test")
+    assert "/record" in text
+    assert "/stop" in text
+    assert "/help" in text
+    assert "https://example.test/main" in text

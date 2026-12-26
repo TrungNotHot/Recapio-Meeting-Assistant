@@ -64,6 +64,7 @@ class UtteranceSender:
         channel_id: str,
         channel_name: str,
         started_by: str,
+        language: str = "vi",
         participants: list[dict[str, str]],
     ) -> str:
         res = await self._client.post(
@@ -75,6 +76,7 @@ class UtteranceSender:
                 "channel_id": channel_id,
                 "channel_name": channel_name,
                 "started_by": started_by,
+                "language": language,
                 "participants": participants,
             },
         )

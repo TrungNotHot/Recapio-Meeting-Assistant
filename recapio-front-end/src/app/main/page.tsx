@@ -17,6 +17,12 @@ interface AuthUser {
   username: string;
 }
 
+function langLabel(lang?: string): string {
+  if (lang === "en") return "EN";
+  if (lang === "auto") return "AUTO";
+  return "VN";
+}
+
 export default function MainPage() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [meetings, setMeetings] = useState<MeetingItem[]>([]);
@@ -36,7 +42,7 @@ export default function MainPage() {
         return;
       }
       if (!res.ok) {
-        setError("Không tải được danh sách cuộc họp.");
+        setError("Failed to load meetings.");
         return;
       }
       const data = (await res.json()) as { meetings: MeetingItem[] };
@@ -68,7 +74,7 @@ export default function MainPage() {
         setUser(me);
         await loadMeetings(true);
       } catch {
-        if (active) setError("Không kết nối được tới backend.");
+        if (active) setError("Could not reach the backend.");
       } finally {
         if (active) setLoading(false);
       }
@@ -110,7 +116,7 @@ export default function MainPage() {
   if (loading || !user) {
     return (
       <div className="gemini-aurora min-h-screen flex items-center justify-center text-sm text-[var(--text-muted)]">
-        {error ?? "Đang tải..."}
+        {error ?? "Loading..."}
       </div>
     );
   }
@@ -143,14 +149,14 @@ export default function MainPage() {
             <button
               onClick={() => loadMeetings(false)}
               disabled={refreshing}
-              title="Tải lại"
+              title="Refresh"
               className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition cursor-pointer"
             >
               <ArrowPathIcon className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
             </button>
             <button
               onClick={handleLogout}
-              title="Đăng xuất"
+              title="Sign out"
               className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-rose-500/15 hover:text-rose-500 transition cursor-pointer"
             >
               <ArrowRightOnRectangleIcon className="h-4 w-4" />
@@ -164,7 +170,7 @@ export default function MainPage() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm cuộc họp..."
+              placeholder="Search meetings..."
               className="w-full rounded-full border border-[var(--border-subtle)] bg-[var(--bg-page)] py-1.5 pl-9 pr-3 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] outline-none focus:border-[var(--accent)] transition"
             />
           </div>
@@ -175,8 +181,8 @@ export default function MainPage() {
           {filteredMeetings.length === 0 ? (
             <div className="px-3 py-8 text-center text-xs text-[var(--text-muted)] leading-relaxed">
               {meetings.length === 0
-                ? "Chưa có cuộc họp nào. Vào kênh voice Discord và gọi /record."
-                : "Không tìm thấy cuộc họp khớp."}
+                ? "No meetings yet. Join a Discord voice channel and run /record."
+                : "No matching meetings found."}
             </div>
           ) : (
             filteredMeetings.map((m) => {
@@ -200,16 +206,19 @@ export default function MainPage() {
                       className={`h-2 w-2 shrink-0 rounded-full ${
                         m.status === "recording" ? "bg-emerald-500 animate-pulse" : "bg-[var(--border-subtle)]"
                       }`}
-                      title={m.status === "recording" ? "Đang ghi" : "Đã kết thúc"}
+                      title={m.status === "recording" ? "Recording" : "Ended"}
                     />
                   </div>
                   <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
                     <span className="truncate">{m.guild_name || m.guild_id}</span>
                     <span className="shrink-0">
-                      {new Date(m.started_at).toLocaleDateString("vi-VN")}
+                      {new Date(m.started_at).toLocaleDateString("en-US")}
                     </span>
                   </div>
                   <div className="mt-1.5 flex items-center gap-3 text-[11px] text-[var(--text-muted)]">
+                    <span className="rounded px-1.5 py-0.5 bg-[var(--bg-page)]/60 border border-[var(--border-subtle)] text-[10px] font-semibold">
+                      {langLabel(m.language)}
+                    </span>
                     <span className="inline-flex items-center gap-1">
                       <UsersIcon className="h-3 w-3" />
                       {m.participant_count}
@@ -237,9 +246,9 @@ export default function MainPage() {
           />
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center gap-2">
-            <div className="text-xl font-semibold gemini-text">Xin chào, {user.username}</div>
+            <div className="text-xl font-semibold gemini-text">Welcome, {user.username}</div>
             <p className="text-sm text-[var(--text-muted)]">
-              Chọn một cuộc họp ở bên trái để xem lại, tìm kiếm hoặc xuất transcript.
+              Select a meeting on the left to read, search, or export its transcript.
             </p>
           </div>
         )}

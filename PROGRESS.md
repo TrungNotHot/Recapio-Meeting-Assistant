@@ -59,6 +59,11 @@ Cập nhật: 26/12/2026. Thiết kế: [ADD.md](ADD.md) (v0.3). Lộ trình: [P
   - Migration `0002_meeting_title.sql` (thêm cột `title` vào `meetings`) đã apply local & remote D1 (0.54 ms).
   - Backend: thêm `PATCH /v1/meetings/:id` (chủ cuộc họp đổi tên), `DELETE /v1/meetings/:id` (Cách A: chủ xóa hẳn, người tham gia khác ẩn khỏi danh sách), đếm `participant_count`/`utterance_count` trong `GET /v1/meetings`. `tsc --noEmit` + `npm test` → **5/5 PASS (105 ms)**. Deploy version `5c0cf830-8390-46ae-bb78-14f531ad3280` (gzip 23.85 KiB, startup 1 ms).
   - Frontend: workspace 2 cột với nút đổi sáng/tối chuẩn bảng màu Google Gemini (`#ffffff`/`#f0f4f9`/`#d3e3fd` Light · `#131314`/`#1e1f20`/`#282a2c` Dark · gradient `#4285f4 → #9b72cb → #d96570`, `ThemeToggle.tsx`), scale 115% (`html { font-size: 115%; }`), tìm kiếm & highlight từ khóa + lọc theo người nói client-side, copy & tải `.md`, đổi tên inline, xóa/ẩn có confirm; xóa trang/code thừa v1 (`/pricing`, `/products`, `/blog`, `Footer`, `Header`, `LoginBox`, `Message`, `context/`). `build:cf` → còn 4 route tĩnh (`/`, `/_not-found`, `/login`, `/main`). Deploy version `7a423dfe-bfd3-44be-a73c-fb34accf3457` (gzip 918.42 KiB, startup 15 ms).
+- **English UI + `/record language` (`feat/en-ui-and-record-language`, đã deploy):**
+  - Migration `0003_meeting_language.sql` (cột `language DEFAULT 'vi'`, apply local & remote D1 0.58 ms).
+  - Backend: `POST /bot/v1/meetings` nhận `language` (`vi | en | auto`, trả `400` nếu sai), `POST /bot/v1/meetings/:id/utterances` truyền `meeting.language` sang `Transcriber` (`auto` bỏ tham số `language`), `GET /v1/meetings` trả kèm `language`. `tsc --noEmit` + `npm test` → **6/6 PASS**. Deploy version `0d6831f8-1224-433f-a153-7cd797db02dd` (gzip 23.99 KiB, startup 2 ms).
+  - Bot: dịch toàn bộ chuỗi/slash command sang tiếng Anh, thêm `@discord.option("language")` (`Vietnamese (VN)`, `English (EN)`, `Auto-detect`) cho `/record`. `uv run pytest -v` → **4/4 PASS**.
+  - Frontend: chuyển toàn bộ UI/export sang tiếng Anh + badge ngôn ngữ (`VN`/`EN`/`AUTO`) trên card và header transcript. `build:cf` → 4 route tĩnh. Deploy version `d9284d7b-a879-44c8-8430-eb1bc94e677f` (gzip 918.24 KiB, startup 11 ms).
 
 ## Chưa làm / Hoãn
 

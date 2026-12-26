@@ -1,0 +1,1 @@
+ALTER TABLE meetings ADD COLUMN language TEXT NOT NULL DEFAULT 'vi';

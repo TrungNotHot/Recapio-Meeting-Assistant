@@ -47,6 +47,40 @@ const OPENAPI_SPEC = {
         responses: { "200": { description: "Meetings" }, "401": { description: "Unauthorized" } },
       },
     },
+    "/v1/meetings/{id}": {
+      patch: {
+        summary: "Rename meeting title (creator only)",
+        security: [{ SessionCookie: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: { title: { type: "string", nullable: true, maxLength: 120 } },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "Updated" },
+          "400": { description: "Invalid title" },
+          "401": { description: "Unauthorized" },
+          "403": { description: "Forbidden" },
+        },
+      },
+      delete: {
+        summary: "Delete meeting (creator) or hide from list (participant)",
+        security: [{ SessionCookie: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        responses: {
+          "200": { description: "Deleted or hidden" },
+          "401": { description: "Unauthorized" },
+          "403": { description: "Forbidden" },
+        },
+      },
+    },
     "/v1/meetings/{id}/utterances": {
       get: {
         summary: "List meeting utterances (sorted by started_at)",

@@ -1,64 +1,74 @@
-'use client';
+"use client";
 
-import { useCallback, useEffect, useState } from 'react';
-import ChatRoom from '../../components/ChatRoom';
-import Header from '../../components/Header';
-import { useFooterVisibility } from '../../context/FooterVisibilityContext';
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Image from "next/image";
+import {
+  ArrowPathIcon,
+  ArrowRightOnRectangleIcon,
+  MagnifyingGlassIcon,
+  ChatBubbleLeftRightIcon,
+  UsersIcon,
+} from "@heroicons/react/24/outline";
+import ThemeToggle from "../../components/ThemeToggle";
+import TranscriptView, { type MeetingItem } from "../../components/TranscriptView";
 
 interface AuthUser {
   discord_id: string;
   username: string;
 }
 
-interface MeetingSummary {
-  id: string;
-  guild_id: string;
-  guild_name: string | null;
-  channel_id: string;
-  channel_name: string | null;
-  status: 'recording' | 'ended';
-  started_at: string;
-  ended_at: string | null;
-}
-
 export default function MainPage() {
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [meetings, setMeetings] = useState<MeetingSummary[]>([]);
-  const [selected, setSelected] = useState<MeetingSummary | null>(null);
+  const [meetings, setMeetings] = useState<MeetingItem[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { setShowFooter } = useFooterVisibility();
 
-  const loadMeetings = useCallback(async () => {
+  const loadMeetings = useCallback(async (isInitial = false) => {
     setError(null);
-    const res = await fetch('/v1/meetings');
-    if (res.status === 401) {
-      window.location.href = '/login';
-      return;
+    if (!isInitial) setRefreshing(true);
+    try {
+      const res = await fetch("/v1/meetings");
+      if (res.status === 401) {
+        window.location.href = "/login";
+        return;
+      }
+      if (!res.ok) {
+        setError("Không tải được danh sách cuộc họp.");
+        return;
+      }
+      const data = (await res.json()) as { meetings: MeetingItem[] };
+      const list = data.meetings ?? [];
+      setMeetings(list);
+      setSelectedId((prev) => {
+        if (prev && list.some((m) => m.id === prev)) return prev;
+        if (isInitial && list.length > 0 && window.matchMedia("(min-width: 768px)").matches) {
+          return list[0].id;
+        }
+        return null;
+      });
+    } finally {
+      setRefreshing(false);
     }
-    if (!res.ok) {
-      setError('Không tải được danh sách cuộc họp.');
-      return;
-    }
-    const data = (await res.json()) as { meetings: MeetingSummary[] };
-    setMeetings(data.meetings ?? []);
   }, []);
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const res = await fetch('/v1/auth/me');
+        const res = await fetch("/v1/auth/me");
         if (!res.ok) {
-          window.location.href = '/login';
+          window.location.href = "/login";
           return;
         }
         const me = (await res.json()) as AuthUser;
         if (!active) return;
         setUser(me);
-        await loadMeetings();
+        await loadMeetings(true);
       } catch {
-        if (active) setError('Không kết nối được tới backend.');
+        if (active) setError("Không kết nối được tới backend.");
       } finally {
         if (active) setLoading(false);
       }
@@ -68,99 +78,169 @@ export default function MainPage() {
     };
   }, [loadMeetings]);
 
-  useEffect(() => {
-    setShowFooter(!selected);
-  }, [selected, setShowFooter]);
+  const filteredMeetings = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return meetings;
+    return meetings.filter((m) =>
+      [m.title, m.channel_name, m.guild_name, m.channel_id].some((v) =>
+        (v || "").toLowerCase().includes(q),
+      ),
+    );
+  }, [meetings, search]);
+
+  const selected = useMemo(
+    () => meetings.find((m) => m.id === selectedId) ?? null,
+    [meetings, selectedId],
+  );
 
   const handleLogout = async () => {
-    await fetch('/v1/auth/logout', { method: 'POST' });
-    window.location.href = '/login';
+    await fetch("/v1/auth/logout", { method: "POST" });
+    window.location.href = "/login";
+  };
+
+  const handleRenamed = (id: string, title: string | null) => {
+    setMeetings((prev) => prev.map((m) => (m.id === id ? { ...m, title } : m)));
+  };
+
+  const handleRemoved = (id: string) => {
+    setMeetings((prev) => prev.filter((m) => m.id !== id));
+    setSelectedId((prev) => (prev === id ? null : prev));
   };
 
   if (loading || !user) {
     return (
-      <div className="min-h-screen w-full flex items-center justify-center bg-gradient-to-br from-[#1e2746] to-[#263159] text-white">
-        <p>{error ?? 'Loading...'}</p>
+      <div className="gemini-aurora min-h-screen flex items-center justify-center text-sm text-[var(--text-muted)]">
+        {error ?? "Đang tải..."}
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen w-full flex flex-col bg-gradient-to-br from-[#1e2746] to-[#263159]">
-      <div className="sticky top-0 left-0 w-full z-20">
-        <Header />
-      </div>
-      <main className="flex-1 flex flex-col min-h-0">
-        {!selected ? (
-          <div className="flex-1 flex items-center justify-center px-6 py-10">
-            <div className="w-full max-w-2xl rounded-2xl p-6 flex flex-col gap-5 border border-[#4b5c8a] shadow-2xl bg-white/5 backdrop-blur-md text-white">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <h1 className="text-2xl font-extrabold">Cuộc họp của bạn</h1>
-                  <p className="text-sm text-gray-300">{user.username}</p>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    onClick={loadMeetings}
-                    className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-sm font-semibold transition"
-                  >
-                    Tải lại
-                  </button>
-                  <button
-                    onClick={handleLogout}
-                    className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-red-500/40 text-sm font-semibold transition"
-                  >
-                    Đăng xuất
-                  </button>
-                </div>
-              </div>
-
-              {error && <p className="text-sm text-red-300">{error}</p>}
-
-              {meetings.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-white/25 p-8 text-center text-gray-300 text-sm">
-                  Chưa có cuộc họp nào. Vào kênh voice trên Discord và gọi <code>/record</code> để bắt đầu.
-                </div>
-              ) : (
-                <ul className="flex flex-col gap-3">
-                  {meetings.map((m) => (
-                    <li key={m.id}>
-                      <button
-                        onClick={() => setSelected(m)}
-                        className="w-full text-left rounded-xl p-4 bg-white/10 hover:bg-white/20 border border-white/15 transition flex items-center justify-between gap-4"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-bold text-base truncate">
-                            #{m.channel_name || m.channel_id}
-                          </div>
-                          <div className="text-xs text-gray-300 truncate">
-                            {m.guild_name || m.guild_id} · {new Date(m.started_at).toLocaleString()}
-                          </div>
-                        </div>
-                        <span
-                          className={`shrink-0 px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                            m.status === 'recording'
-                              ? 'bg-emerald-500/30 text-emerald-200'
-                              : 'bg-white/15 text-gray-200'
-                          }`}
-                        >
-                          {m.status === 'recording' ? 'Đang ghi' : 'Đã kết thúc'}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
+    <div className="gemini-aurora h-screen flex text-[var(--text-primary)] overflow-hidden">
+      <aside
+        className={`${
+          selected ? "hidden md:flex" : "flex"
+        } w-full md:w-80 shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)]`}
+      >
+        <div className="border-b border-[var(--border-subtle)] px-4 py-3.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="rounded-lg p-[1px] bg-gradient-to-br from-[#4285f4] via-[#9b72cb] to-[#d96570] shrink-0">
+              <Image
+                src="/icons/recapio-logo.png"
+                alt="Recapio"
+                width={28}
+                height={28}
+                className="rounded-[7px] block bg-[var(--bg-page)]"
+              />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-bold gemini-text leading-tight">Recapio</div>
+              <div className="text-[11px] text-[var(--text-muted)] truncate">{user.username}</div>
             </div>
           </div>
-        ) : (
-          <div className="w-full h-[calc(100vh-96px)] flex px-6 md:px-12 py-8 min-h-0">
-            <ChatRoom
-              meetingId={selected.id}
-              meetingTitle={selected.channel_name || selected.channel_id}
-              userId={user.discord_id}
-              onBack={() => setSelected(null)}
+          <div className="flex items-center gap-0.5">
+            <ThemeToggle />
+            <button
+              onClick={() => loadMeetings(false)}
+              disabled={refreshing}
+              title="Tải lại"
+              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition cursor-pointer"
+            >
+              <ArrowPathIcon className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+            </button>
+            <button
+              onClick={handleLogout}
+              title="Đăng xuất"
+              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-rose-500/15 hover:text-rose-500 transition cursor-pointer"
+            >
+              <ArrowRightOnRectangleIcon className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        <div className="px-3 py-3">
+          <div className="relative">
+            <MagnifyingGlassIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Tìm cuộc họp..."
+              className="w-full rounded-full border border-[var(--border-subtle)] bg-[var(--bg-page)] py-1.5 pl-9 pr-3 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] outline-none focus:border-[var(--accent)] transition"
             />
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-2 pb-3 flex flex-col gap-1">
+          {error && <p className="px-2 py-1 text-xs text-rose-500">{error}</p>}
+          {filteredMeetings.length === 0 ? (
+            <div className="px-3 py-8 text-center text-xs text-[var(--text-muted)] leading-relaxed">
+              {meetings.length === 0
+                ? "Chưa có cuộc họp nào. Vào kênh voice Discord và gọi /record."
+                : "Không tìm thấy cuộc họp khớp."}
+            </div>
+          ) : (
+            filteredMeetings.map((m) => {
+              const active = m.id === selectedId;
+              const title = m.title || `#${m.channel_name || m.channel_id}`;
+              return (
+                <button
+                  key={m.id}
+                  onClick={() => setSelectedId(m.id)}
+                  className={`w-full rounded-2xl px-3.5 py-2.5 text-left transition cursor-pointer ${
+                    active
+                      ? "bg-[var(--bg-active)] text-[var(--text-primary)] font-medium"
+                      : "hover:bg-[var(--bg-hover)] text-[var(--text-secondary)]"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                      {title}
+                    </span>
+                    <span
+                      className={`h-2 w-2 shrink-0 rounded-full ${
+                        m.status === "recording" ? "bg-emerald-500 animate-pulse" : "bg-[var(--border-subtle)]"
+                      }`}
+                      title={m.status === "recording" ? "Đang ghi" : "Đã kết thúc"}
+                    />
+                  </div>
+                  <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+                    <span className="truncate">{m.guild_name || m.guild_id}</span>
+                    <span className="shrink-0">
+                      {new Date(m.started_at).toLocaleDateString("vi-VN")}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex items-center gap-3 text-[11px] text-[var(--text-muted)]">
+                    <span className="inline-flex items-center gap-1">
+                      <UsersIcon className="h-3 w-3" />
+                      {m.participant_count}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <ChatBubbleLeftRightIcon className="h-3 w-3" />
+                      {m.utterance_count}
+                    </span>
+                  </div>
+                </button>
+              );
+            })
+          )}
+        </div>
+      </aside>
+
+      <main className={`${selected ? "flex" : "hidden md:flex"} flex-1 min-w-0 h-full`}>
+        {selected ? (
+          <TranscriptView
+            meeting={selected}
+            currentUserId={user.discord_id}
+            onRenamed={handleRenamed}
+            onRemoved={handleRemoved}
+            onMobileBack={() => setSelectedId(null)}
+          />
+        ) : (
+          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center gap-2">
+            <div className="text-xl font-semibold gemini-text">Xin chào, {user.username}</div>
+            <p className="text-sm text-[var(--text-muted)]">
+              Chọn một cuộc họp ở bên trái để xem lại, tìm kiếm hoặc xuất transcript.
+            </p>
           </div>
         )}
       </main>

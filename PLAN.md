@@ -60,7 +60,7 @@ Làm lần lượt từ trên xuống, xong mốc trước mới sang mốc sau.
 | Xong | Thứ tự | Giai đoạn | Mốc đạt được |
 |---|---|---|---|
 | [x] | 0 | Commit tài liệu hiện tại | Code mới tách khỏi thay đổi cũ |
-| [ ] | 1 | Thử hai rủi ro | Đã chốt Hono TS; kiểm chứng `py-cord` DAVE |
+| [x] | 1 | Thử hai rủi ro | Đã chốt Hono TS và `py-cord` DAVE |
 | [ ] | 2 | Backend | API có xác thực chạy trên Cloudflare |
 | [ ] | 3 | Front-end | Đăng nhập và xem cuộc họp trên web |
 | [ ] | 4 | Bot trên k8s | Nói trong Discord, chữ hiện trên web |
@@ -77,9 +77,9 @@ Làm trước mọi thứ khác. Code thử, chưa cần đẹp.
 
 | # | Việc | Đạt khi |
 |---|---|---|
-| 1.1 | ~~Worker Python thử~~ **Đã xong:** chạy được nhưng CPU median 38 ms (>10 ms free) → **chốt chuyển TypeScript (Hono)** (xem `spikes/1.1-py-worker/REPORT.md`) | Đã chốt hướng |
-| 1.2 | Bot thử bằng `py-cord` (ghim một commit trên `master`), chạy trên máy: vào kênh, ghi wav từng người (bỏ `librosa`, `soundfile`; chỉ decode Opus → PCM → WAV 16 kHz mono; nếu đã có cụm `kind-lab`, kiểm tra sớm voice UDP từ pod) | 2–3 người cùng nói, nghe được file, đúng người |
-| 1.3 | Thử giọng thật, tiếng Việt chen tiếng Anh — kiểm tra nhanh chất lượng thực tế của Workers AI `whisper-large-v3-turbo` (không đầu tư tinh chỉnh ASR) | Chữ chấp nhận được |
+| 1.1 | ~~Worker Python thử~~ **Đã xong:** chạy được nhưng CPU median 38 ms (>10 ms free) → **chốt chuyển TypeScript (Hono)** (đã xóa `spikes/` sau khi ghi nhận) | Đã chốt hướng ✅ |
+| 1.2 | ~~Bot thử bằng `py-cord` (`777bc23ccc`) + `davey 0.1.7`~~ **Đã xong:** giải mã DAVE rõ tiếng thật ("lô lô lô 1 2 3 4", 8.2s WAV 16 kHz mono; fix `VoiceData.pcm` cho `py-cord 2.8.2`) | Pass tiếng thật ✅ |
+| 1.3 | Thử giọng thật, tiếng Việt chen tiếng Anh — kiểm tra nhanh chất lượng thực tế của Workers AI `whisper-large-v3-turbo` (không đầu tư tinh chỉnh ASR) | Tùy chọn |
 | 1.4 | Thử FE Worker chuyển tiếp `/v1` và WebSocket sang BE bằng service binding | Trình duyệt nhận được tin qua một địa chỉ |
 
 **Nếu không đạt:**

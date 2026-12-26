@@ -1,5 +1,5 @@
 export interface Transcriber {
-  transcribe(audio: Uint8Array): Promise<string>;
+  transcribe(audio: Uint8Array, language?: string): Promise<string>;
 }
 
 export class TranscribeError extends Error {
@@ -27,10 +27,11 @@ export class WorkersAiTranscriber implements Transcriber {
     private readonly language?: string,
   ) {}
 
-  async transcribe(audio: Uint8Array): Promise<string> {
+  async transcribe(audio: Uint8Array, language?: string): Promise<string> {
     try {
       const input: { audio: string; language?: string } = { audio: bytesToBase64(audio) };
-      if (this.language) input.language = this.language;
+      const lang = language ?? this.language;
+      if (lang && lang !== "auto") input.language = lang;
       const result = (await this.ai.run(this.model as keyof AiModels, input)) as { text?: string };
       return (result?.text ?? "").trim();
     } catch (err) {

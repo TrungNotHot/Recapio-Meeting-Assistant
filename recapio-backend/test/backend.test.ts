@@ -491,4 +491,74 @@ describe("recapio-backend", () => {
       await env.DB.prepare("SELECT id FROM utterances WHERE meeting_id = ?").bind(meetingId).first(),
     ).toBeNull();
   });
+
+  it("stores meeting language, forwards it to transcriber, and rejects invalid values", async () => {
+    const seenLanguages: Array<string | undefined> = [];
+    const app = createApp({
+      getTranscriber: () => ({
+        async transcribe(_audio, language) {
+          seenLanguages.push(language);
+          return "hello world";
+        },
+      }),
+    });
+
+    const badRes = await app.fetch(
+      new Request("https://test/bot/v1/meetings", {
+        method: "POST",
+        headers: { ...BOT_AUTH, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          guild_id: "10",
+          channel_id: "20",
+          started_by: "lang-owner",
+          language: "fr",
+        }),
+      }),
+      env,
+    );
+    expect(badRes.status).toBe(400);
+
+    const createRes = await app.fetch(
+      new Request("https://test/bot/v1/meetings", {
+        method: "POST",
+        headers: { ...BOT_AUTH, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          guild_id: "10",
+          channel_id: "20",
+          started_by: "lang-owner",
+          language: "en",
+          participants: [{ discord_id: "lang-owner", display_name: "Owner" }],
+        }),
+      }),
+      env,
+    );
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as { id: string; language: string };
+    expect(created.language).toBe("en");
+
+    await app.fetch(
+      new Request(`https://test/bot/v1/meetings/${created.id}/utterances`, {
+        method: "POST",
+        headers: BOT_AUTH,
+        body: utteranceForm({
+          utteranceId: "u-lang-en",
+          speakerId: "lang-owner",
+          startedAt: "2026-12-26T12:00:00.000Z",
+          endedAt: "2026-12-26T12:00:02.000Z",
+        }),
+      }),
+      env,
+    );
+    expect(seenLanguages).toEqual(["en"]);
+
+    const ownerHeaders = await userCookie("lang-owner", "Owner");
+    const listRes = await app.fetch(
+      new Request("https://test/v1/meetings", { headers: ownerHeaders }),
+      env,
+    );
+    const { meetings } = (await listRes.json()) as {
+      meetings: Array<{ id: string; language: string }>;
+    };
+    expect(meetings.find((m) => m.id === created.id)?.language).toBe("en");
+  });
 });

@@ -4,6 +4,7 @@ import { TranscribeError, type Transcriber } from "../transcribe";
 import type { AppEnv, Env } from "../types";
 
 const MAX_UTTERANCE_BYTES = 2 * 1024 * 1024;
+const VALID_LANGUAGES = new Set(["vi", "en", "auto"]);
 
 interface ParticipantInput {
   discord_id: string;
@@ -16,6 +17,7 @@ interface CreateMeetingBody {
   channel_id?: string;
   channel_name?: string;
   started_by?: string;
+  language?: string;
   participants?: ParticipantInput[];
 }
 
@@ -37,13 +39,17 @@ export function registerBotRoutes(
     if (!body?.guild_id || !body.channel_id || !body.started_by) {
       return c.json({ error: "guild_id, channel_id, started_by are required" }, 400);
     }
+    const language = (body.language ?? "vi").toLowerCase();
+    if (!VALID_LANGUAGES.has(language)) {
+      return c.json({ error: "language must be one of: vi, en, auto" }, 400);
+    }
     const id = crypto.randomUUID();
     const startedAt = new Date().toISOString();
 
     const stmts: D1PreparedStatement[] = [
       c.env.DB.prepare(
-        `INSERT INTO meetings (id, guild_id, guild_name, channel_id, channel_name, started_by, status, started_at)
-         VALUES (?, ?, ?, ?, ?, ?, 'recording', ?)`,
+        `INSERT INTO meetings (id, guild_id, guild_name, channel_id, channel_name, started_by, language, status, started_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'recording', ?)`,
       ).bind(
         id,
         String(body.guild_id),
@@ -51,6 +57,7 @@ export function registerBotRoutes(
         String(body.channel_id),
         body.channel_name ?? null,
         String(body.started_by),
+        language,
         startedAt,
       ),
     ];
@@ -66,7 +73,7 @@ export function registerBotRoutes(
     }
 
     await c.env.DB.batch(stmts);
-    return c.json({ id, status: "recording", started_at: startedAt }, 201);
+    return c.json({ id, status: "recording", language, started_at: startedAt }, 201);
   });
 
   app.post("/bot/v1/meetings/:id/participants", async (c) => {
@@ -146,9 +153,9 @@ export function registerBotRoutes(
       return c.json({ error: "audio, utteranceId, speakerId, startedAt, endedAt are required" }, 400);
     }
 
-    const meeting = await c.env.DB.prepare("SELECT id FROM meetings WHERE id = ?")
+    const meeting = await c.env.DB.prepare("SELECT id, language FROM meetings WHERE id = ?")
       .bind(meetingId)
-      .first();
+      .first<{ id: string; language: string }>();
     if (!meeting) return c.json({ error: "Meeting not found" }, 404);
 
     const existing = await c.env.DB.prepare(
@@ -164,7 +171,7 @@ export function registerBotRoutes(
     let text: string;
     try {
       const audioBytes = new Uint8Array(await (audio as Blob).arrayBuffer());
-      text = await getTranscriber(c.env).transcribe(audioBytes);
+      text = await getTranscriber(c.env).transcribe(audioBytes, meeting.language);
     } catch (err) {
       if (err instanceof TranscribeError) {
         return c.json({ error: err.message }, err.status);

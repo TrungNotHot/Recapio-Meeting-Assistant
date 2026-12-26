@@ -136,6 +136,7 @@ const OPENAPI_SPEC = {
                   channel_id: { type: "string" },
                   channel_name: { type: "string" },
                   started_by: { type: "string" },
+                  language: { type: "string", enum: ["vi", "en", "auto"], default: "vi" },
                   participants: {
                     type: "array",
                     items: {

@@ -9,7 +9,7 @@ export function registerWebRoutes(app: Hono<AppEnv>): void {
     const user = c.get("user");
     const { results } = await c.env.DB.prepare(
       `SELECT m.id, m.title, m.guild_id, m.guild_name, m.channel_id, m.channel_name,
-              m.started_by, m.status, m.started_at, m.ended_at,
+              m.started_by, m.language, m.status, m.started_at, m.ended_at,
               (SELECT COUNT(*) FROM participants p2 WHERE p2.meeting_id = m.id) AS participant_count,
               (SELECT COUNT(*) FROM utterances u2 WHERE u2.meeting_id = m.id) AS utterance_count
        FROM meetings m

@@ -10,7 +10,7 @@
     {
       "binding": "DB",
       "database_name": "recapio-db",
-      "database_id": "local-placeholder",
+      "database_id": "bae90f4d-24f5-4ad5-9852-78c70e91bf60",
       "migrations_dir": "migrations"
     }
   ],

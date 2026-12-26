@@ -4,7 +4,8 @@
   "main": "src/index.ts",
   "compatibility_date": "2025-09-01",
   "vars": {
-    "WHISPER_MODEL": "@cf/openai/whisper-large-v3-turbo"
+    "WHISPER_MODEL": "@cf/openai/whisper-large-v3-turbo",
+    "WHISPER_LANGUAGE": "vi"
   },
   "d1_databases": [
     {

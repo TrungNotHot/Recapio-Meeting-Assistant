@@ -376,4 +376,119 @@ describe("recapio-backend", () => {
     );
     expect(res413.status).toBe(413);
   });
+
+  it("supports creator rename and option-A delete/hide behavior", async () => {
+    const app = createApp({
+      getTranscriber: () => ({
+        async transcribe() {
+          return "hello";
+        },
+      }),
+    });
+    const createRes = await app.fetch(
+      new Request("https://test/bot/v1/meetings", {
+        method: "POST",
+        headers: { ...BOT_AUTH, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          guild_id: "10",
+          channel_id: "20",
+          channel_name: "standup",
+          started_by: "owner-1",
+          participants: [
+            { discord_id: "owner-1", display_name: "Owner" },
+            { discord_id: "guest-1", display_name: "Guest" },
+          ],
+        }),
+      }),
+      env,
+    );
+    const { id: meetingId } = (await createRes.json()) as { id: string };
+
+    await app.fetch(
+      new Request(`https://test/bot/v1/meetings/${meetingId}/utterances`, {
+        method: "POST",
+        headers: BOT_AUTH,
+        body: utteranceForm({
+          utteranceId: "u-del-1",
+          speakerId: "owner-1",
+          startedAt: "2026-12-26T11:00:00.000Z",
+          endedAt: "2026-12-26T11:00:02.000Z",
+        }),
+      }),
+      env,
+    );
+
+    const ownerHeaders = await userCookie("owner-1", "Owner");
+    const guestHeaders = await userCookie("guest-1", "Guest");
+
+    // Non-owner cannot rename.
+    expect(
+      (
+        await app.fetch(
+          new Request(`https://test/v1/meetings/${meetingId}`, {
+            method: "PATCH",
+            headers: { ...guestHeaders, "Content-Type": "application/json" },
+            body: JSON.stringify({ title: "Nope" }),
+          }),
+          env,
+        )
+      ).status,
+    ).toBe(403);
+
+    // Owner renames meeting.
+    const renameRes = await app.fetch(
+      new Request(`https://test/v1/meetings/${meetingId}`, {
+        method: "PATCH",
+        headers: { ...ownerHeaders, "Content-Type": "application/json" },
+        body: JSON.stringify({ title: "  Daily 26/12  " }),
+      }),
+      env,
+    );
+    expect(renameRes.status).toBe(200);
+    expect(((await renameRes.json()) as { title: string }).title).toBe("Daily 26/12");
+
+    // Guest DELETE hides meeting only for guest.
+    const hideRes = await app.fetch(
+      new Request(`https://test/v1/meetings/${meetingId}`, {
+        method: "DELETE",
+        headers: guestHeaders,
+      }),
+      env,
+    );
+    expect(hideRes.status).toBe(200);
+    expect(((await hideRes.json()) as { action: string }).action).toBe("hidden");
+    expect(
+      (
+        await app.fetch(
+          new Request(`https://test/v1/meetings/${meetingId}/utterances`, { headers: guestHeaders }),
+          env,
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await app.fetch(
+          new Request(`https://test/v1/meetings/${meetingId}/utterances`, { headers: ownerHeaders }),
+          env,
+        )
+      ).status,
+    ).toBe(200);
+
+    // Owner DELETE hard-deletes meeting and child utterances.
+    const delRes = await app.fetch(
+      new Request(`https://test/v1/meetings/${meetingId}`, {
+        method: "DELETE",
+        headers: ownerHeaders,
+      }),
+      env,
+    );
+    expect(delRes.status).toBe(200);
+    expect(((await delRes.json()) as { action: string }).action).toBe("deleted");
+    expect(
+      await env.DB.prepare("SELECT id FROM meetings WHERE id = ?").bind(meetingId).first(),
+    ).toBeNull();
+    expect(
+      await env.DB.prepare("SELECT id FROM utterances WHERE meeting_id = ?").bind(meetingId).first(),
+    ).toBeNull();
+  });
 });

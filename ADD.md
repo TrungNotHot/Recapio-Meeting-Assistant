@@ -11,7 +11,7 @@
 
 Recapio là trợ lý họp cho Discord: ghi lại cuộc họp voice thành chữ, hiện trực tiếp trên web và tạo biên bản.
 
-Đây là dự án cá nhân. Web và API chạy trên Cloudflare, bot chạy trên Kubernetes.
+Đây là dự án cá nhân. Web và API chạy trên Cloudflare, bot chạy trên máy local qua `just bot-run`.
 
 ## 2. Yêu cầu
 
@@ -46,7 +46,7 @@ Các con số là mục tiêu thiết kế, chưa đo.
 - Chi phí 0 đồng, dùng Cloudflare Workers gói free.
 - Gói free giới hạn **10 ms CPU mỗi request** (không tính thời gian chờ I/O).
 - Workers AI free khoảng 214 phút audio/ngày.
-- Bot voice cần UDP và chạy liên tục nên không đặt trên Workers; chạy trên kind ở máy local.
+- Bot voice cần UDP và chạy liên tục nên không đặt trên Workers; chạy trực tiếp trên máy local bằng `just bot-run`.
 - Voice của Discord bắt buộc mã hóa DAVE.
 - Việc nhận audio không được Discord công bố tài liệu.
 
@@ -83,7 +83,7 @@ flowchart TB
         AI["Workers AI"]
     end
 
-    subgraph K["kind cluster recapio, namespace recapio"]
+    subgraph L["Máy local (just bot-run)"]
         O["bot (Python, py-cord)"]
     end
 
@@ -99,7 +99,7 @@ flowchart TB
 
 | Container | Chạy ở | Trách nhiệm | Trạng thái giữ |
 |---|---|---|---|
-| `bot` | kind, 1 replica | Nhận lệnh, nhận audio, cắt câu, gửi backend | Bộ đệm audio, hàng đợi gửi lại |
+| `bot` | máy local (`just bot-run`) | Nhận lệnh, nhận audio, cắt câu, gửi backend | Bộ đệm audio, hàng đợi gửi lại |
 | `frontend` | Workers | Giao diện, xuất PDF, chuyển tiếp `/v1` sang backend | Không |
 | `backend` | Workers (TypeScript, Hono) | Xác thực, nghiệp vụ, gọi model, lưu | Không |
 | `MeetingRoom` | Durable Objects | Giữ WebSocket của một cuộc họp và phát câu mới | Danh sách kết nối |
@@ -281,19 +281,7 @@ Service nào chạy ở đâu: xem [PLAN.md](PLAN.md#service-nào-deploy-ở-đ�
 
 **Cloudflare:** cấu hình bằng `wrangler` cho từng Worker (binding D1, Durable Object, Workers AI, service binding). Secret đặt bằng `wrangler secret`. Schema D1 quản bằng file migration.
 
-**kind:**
-
-| Đối tượng k8s | Dùng cho |
-|---|---|
-| Deployment (1 replica, `Recreate`) | `bot` |
-| Secret | Discord token, bot token |
-| ConfigMap | URL backend, tham số cắt câu |
-
-- Bot chỉ kết nối đi ra nên không cần Service hay gateway.
-- Một replica vì hai bot cùng token sẽ xử lý trùng.
-- Image nạp bằng `kind load`, về sau lấy từ GHCR.
-- Container chạy non-root, có resource request, limit và liveness probe.
-- Lệnh luôn chỉ định context `kind-recapio`.
+**Bot (local):** chạy trực tiếp qua `just bot-run` (đọc duy nhất `.env` gốc, tự dừng process cũ bằng `pkill` trước khi khởi động; có sẵn `Dockerfile` nếu muốn chạy container sau này). Không dùng `kind`/k8s.
 
 ## 10. Bảo mật
 
@@ -302,7 +290,7 @@ Service nào chạy ở đâu: xem [PLAN.md](PLAN.md#service-nào-deploy-ở-đ�
 | API công khai từ lần deploy đầu | Có xác thực trước khi deploy, không để endpoint mở |
 | Người lạ đọc transcript | JWT và kiểm tra người tham gia ở mọi endpoint |
 | Giả mạo câu nói, tốn hạn mức AI | Bot token dài, ngẫu nhiên; giới hạn kích thước request |
-| Lộ secret | `wrangler secret`, `.env` gitignore, SOPS cho k8s |
+| Lộ secret | `wrangler secret`, `.env` gốc (gitignore & agentignore) |
 | CSRF | Cookie `SameSite=Lax`, cùng một origin |
 | XSS từ nội dung AI | Làm sạch HTML trước khi xuất PDF |
 | Ghi âm không đồng ý | Bot thông báo khi ghi (F2) |
@@ -312,7 +300,7 @@ Service nào chạy ở đâu: xem [PLAN.md](PLAN.md#service-nào-deploy-ở-đ�
 - **Log:** Workers Logs cho Worker, stdout cho bot; kèm `meetingId`, `utteranceId`.
 - **Metrics:** CPU time và lỗi của Worker, số phút audio đã dùng, độ trễ gửi của bot.
 - **Sao lưu:** `wrangler d1 export`.
-- **CI/CD:** GitHub Actions deploy Worker bằng `wrangler`, build image bot; Argo CD kéo manifest về kind.
+- **CI/CD:** GitHub Actions test & deploy Worker bằng `wrangler`, build image bot (tùy chọn).
 
 ## 12. Quyết định kiến trúc
 
@@ -320,10 +308,10 @@ Service nào chạy ở đâu: xem [PLAN.md](PLAN.md#service-nào-deploy-ở-đ�
 |---|---|---|---|
 | D1 | Nhận dạng theo từng câu, không streaming | Đơn giản, không tự nuôi model | Chữ hiện sau khi nói xong |
 | D2 | Workers AI Whisper large-v3-turbo | Free, không cần GPU | Có hạn mức |
-| D3 | Đưa tối đa lên Cloudflare | Yêu cầu của chủ dự án; không phải nuôi server | Phụ thuộc một nhà cung cấp; k8s chỉ còn một service |
+| D3 | Đưa tối đa lên Cloudflare | Yêu cầu của chủ dự án; không phải nuôi server | Phụ thuộc một nhà cung cấp |
 | D4 | Backend TypeScript (Hono) trên Workers | Spike 1.1 đo Python Worker tốn 38 ms CPU median (>10 ms free) | Khác ngôn ngữ với bot Python |
 | D5 | D1 thay Postgres, Durable Objects thay hub trong bộ nhớ | Đi cùng Workers | Viết lại phần dữ liệu và realtime |
-| D6 | Bot Python `py-cord` trên kind, 1 replica | Voice cần UDP; vẫn luyện được k8s | Máy local phải bật; **chưa kiểm chứng** DAVE |
+| D6 | Bot Python `py-cord` chạy local qua `just bot-run` | Voice cần UDP; gọn nhẹ, không cần cụm k8s | Máy local phải bật |
 | D7 | Gọi model và LLM chỉ từ backend | Secret và xác thực ở một chỗ | Backend nhiều việc hơn |
 | D8 | HTTP, không dùng message queue | Tải rất nhỏ | Không bền qua lần khởi động lại của bot |
 
@@ -335,7 +323,6 @@ Service nào chạy ở đâu: xem [PLAN.md](PLAN.md#service-nào-deploy-ở-đ�
 | Next.js render phía server vượt 10 ms CPU | Trang lỗi | Ưu tiên trang tĩnh, lấy dữ liệu ở client |
 | Tiếng Việt chen tiếng Anh nhận sai nhiều | Biên bản kém | Thử giọng thật; dự phòng VietNote |
 | Hạn mức free thay đổi, model bị ngừng | Ngừng một chức năng | Tên model cấu hình được, có giao diện `Transcriber` |
-| UDP từ pod trong kind trên WSL2 không ổn | Bot không chạy trong cụm | Chạy bot bằng Docker ngoài cụm |
 
 ## 14. Quyết định bổ sung đã chốt
 

@@ -6,7 +6,7 @@ Cập nhật: 26/12/2026. Thiết kế: [ADD.md](ADD.md).
 
 1. Nói trong Discord → chữ hiện trên web → tóm tắt cuộc họp.
 2. Đưa tối đa lên Cloudflare.
-3. Luyện DevOps: Docker, k8s (bot), CI/CD, IaC, giám sát.
+3. Luyện DevOps gọn: Docker, CI/CD, IaC, giám sát (không dùng `kind`/k8s).
 4. Không tốn tiền.
 
 ## Kiến trúc
@@ -18,7 +18,7 @@ trình duyệt ──> [FE Worker] ──/v1──> [BE Worker] ──> D1
                                           │     └──> Gemini
 Discord <──> (bot) ──HTTPS /bot/v1────────┘
 
-[ ] = Cloudflare    ( ) = pod trong kind "recapio"
+[ ] = Cloudflare    ( ) = chạy local (just bot-run)
 ```
 
 ## Service nào deploy ở đâu
@@ -30,18 +30,11 @@ Discord <──> (bot) ──HTTPS /bot/v1────────┘
 | Database | Cloudflare D1 | Migration bằng `wrangler` | 2 |
 | Realtime | Cloudflare Durable Objects | Đi kèm backend | 2 |
 | Nhận dạng giọng nói | Cloudflare Workers AI | Binding, không deploy | 2 |
-| `bot` (Python) | kind `recapio` | Deployment, 1 replica | 4 |
+| `bot` (Python) | máy local (`just bot-run`) | `uv` + `.env` gốc (kèm `Dockerfile`) | 4 |
 | Tóm tắt, hỏi đáp | Google Gemini | Gọi API | 5 |
 | Source, CI, image | GitHub, Actions, GHCR | Không deploy | 6 |
 
 Không còn dùng: Postgres, Traefik, gateway.
-
-## Cụm kind
-
-Dùng cụm `recapio` (context `kind-recapio`).
-
-- Lệnh ghi rõ `--context kind-recapio`, không dựa vào context hiện hành.
-- Secret nằm trong file `.env` đã gitignore.
 
 ## Cấu trúc thư mục
 
@@ -49,8 +42,7 @@ Dùng cụm `recapio` (context `kind-recapio`).
 recapio-backend/       Worker TypeScript (Hono): src/, migrations/, wrangler.jsonc
 recapio-front-end/     Next.js + wrangler.jsonc
 recapio-discord-bot/   bot + Dockerfile
-deploy/k8s/            manifest của bot (Kustomize)
-justfile               dev, deploy, bot-up, bot-down
+justfile               dev, deploy, cf-secrets, bot-run, bot-build, test
 ```
 
 ## Thứ tự thực hiện
@@ -63,7 +55,7 @@ Làm lần lượt từ trên xuống, xong mốc trước mới sang mốc sau.
 | [x] | 1 | Thử hai rủi ro | Đã chốt Hono TS và `py-cord` DAVE |
 | [x] | 2 | Backend | API có xác thực chạy trên Cloudflare |
 | [x] | 3 | Front-end | Đăng nhập và xem cuộc họp trên web |
-| [ ] | 4 | Bot trên k8s | Nói trong Discord, chữ hiện trên web |
+| [x] | 4 | Bot local (`just bot-run`) | Nói trong Discord, chữ hiện trong Thread & trên web |
 | [ ] | 5 | Biên bản và Hỏi AI | `/stop` xong là có biên bản |
 | [ ] | 6 | DevOps | Push là deploy, có giám sát và sao lưu |
 
@@ -106,13 +98,13 @@ Làm trước mọi thứ khác. Code thử, chưa cần đẹp.
 | 3.3 | Dùng API mới, đường dẫn tương đối, ID dạng chuỗi — **local xong** | Build tĩnh pass; chờ deploy để test login thật |
 | 3.4 | Deploy bằng `@opennextjs/cloudflare` — **đã deploy** (`custom-worker.ts` service binding `BACKEND`) | Mở được `https://recapio-frontend.trunghqsoft.workers.dev` ✅ |
 
-## Giai đoạn 4 – Bot hoàn chỉnh trên k8s
+## Giai đoạn 4 – Bot hoàn chỉnh (`just bot-run`)
 
 | # | Việc | Đạt khi |
 |---|---|---|
 | 4.1 | Viết bot theo ADD 5.1: cắt câu, gửi, thử lại + đẩy live transcript vào Discord Thread/chat Voice — **live E2E PASS** | `"Lô, lô, lô, 1, 2, 3, 4, 5, 6."` (D1 `recapio-db`, 0 ảo giác) ✅ |
 | 4.2 | Dockerfile bot (non-root) — **build xong** | `docker build recapio-bot:local` ✅ |
-| 4.3 | `deploy/k8s`: Deployment 1 replica, Secret, ConfigMap, liveness probe — **manifest xong** | `kubectl kustomize` ✅; chờ tạo Secret & chạy `kind-recapio` |
+| 4.3 | ~~`deploy/k8s`~~ **Đã bỏ:** chạy bot trực tiếp bằng `just bot-run` | Đã xóa `deploy/k8s/` |
 | 4.4 | justfile — **đã xong** | `dev-*`, `test`, `bot-run/build/up/down` ✅ |
 
 ## Giai đoạn 5 – Biên bản và Hỏi AI (Gemini)
@@ -131,12 +123,10 @@ Làm sau khi bot chạy, để thử trên transcript thật.
 
 | # | Việc | Đạt khi |
 |---|---|---|
-| 6.1 | GitHub Actions ở `.github/` gốc repo: test, `wrangler deploy`, build image bot lên GHCR; xóa workflow cũ | Push lên `main` là deploy |
-| 6.2 | Secret k8s mã hóa bằng SOPS | Git không có secret dạng thô |
-| 6.3 | Argo CD trong kind, kéo manifest bot | Đổi image là cụm tự cập nhật |
-| 6.4 | Prometheus, Grafana cho bot; Workers Logs cho API | Có dashboard |
-| 6.5 | Terraform cho tài nguyên Cloudflare (D1, binding cần tạo trước) | `plan` không có thay đổi lạ |
-| 6.6 | `wrangler d1 export` định kỳ | Khôi phục được dữ liệu |
+| 6.1 | GitHub Actions ở `.github/` gốc repo: test, `wrangler deploy`, build image bot lên GHCR | Push lên `main` là deploy |
+| 6.2 | Workers Logs cho API | Theo dõi lỗi & CPU time |
+| 6.3 | Terraform cho tài nguyên Cloudflare (D1, binding cần tạo trước) | `plan` không có thay đổi lạ |
+| 6.4 | `wrangler d1 export` định kỳ | Khôi phục được dữ liệu |
 
 ## Dọn dẹp
 
@@ -146,7 +136,7 @@ Sau giai đoạn 4: xóa code bot cũ, sửa README.
 
 ## Không làm
 
-Kafka, service mesh, Databricks, domain riêng.
+Kafka, service mesh, Databricks, domain riêng, `kind` / k8s / Argo CD.
 
 ## Bạn cần chuẩn bị
 

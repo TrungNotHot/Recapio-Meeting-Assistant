@@ -125,7 +125,7 @@ Làm sau khi bot chạy, để thử trên transcript thật.
 | 5.2 | Bot: khi `/stop` gửi hết hàng đợi rồi mới đóng, đăng link vào kênh | Link mở ra biên bản đủ cả câu cuối |
 | 5.3 | Web: xem, tạo lại, xuất PDF (có làm sạch HTML / sanitize trước khi xuất PDF) | Xuất được PDF |
 | 5.4 | Hỏi AI về đoạn được chọn | Người ngoài cuộc họp bị 403 |
-| 5.5 | Thiết kế lại UI FE theo vai trò hậu meeting & quản lý (danh sách cuộc họp, đọc/tìm kiếm transcript, biên bản/PDF, Hỏi AI; bỏ các trang thừa v1 như pricing/products/blog nếu không dùng) | Giao diện gọn, rõ ràng trên desktop & mobile, vẫn prerender tĩnh |
+| 5.5 | Thiết kế lại UI FE theo vai trò hậu meeting & quản lý — **đã deploy** (`feat/fe-redesign`: workspace 2 cột, xóa/ẩn cuộc họp Cách A, đổi tên, tìm kiếm/lọc người nói, copy/tải `.md`, bỏ `/pricing`/`/products`/`/blog`) | Build tĩnh 4 route & live `200` ✅ |
 
 ## Giai đoạn 6 – DevOps
 

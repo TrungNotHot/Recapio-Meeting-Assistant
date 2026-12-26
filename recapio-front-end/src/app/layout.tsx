@@ -1,36 +1,20 @@
-'use client';
-import './globals.css';
-import React from 'react';
-import Footer from '../components/Footer';
-import { usePathname } from 'next/navigation';
-import { FooterVisibilityProvider, useFooterVisibility } from '../context/FooterVisibilityContext';
-import { ModalProvider } from '../context/ModalContext';
+import type { Metadata } from "next";
+import "./globals.css";
 
-function LayoutWithFooter({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-  const { showFooter } = useFooterVisibility();
-  return (
-    <>
-      {children}
-      {pathname !== '/login' && showFooter && <Footer />}
-    </>
-  );
-}
+export const metadata: Metadata = {
+  title: "Recapio",
+  description: "Discord meeting transcripts & notes",
+};
+
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("recapio-theme");if(t==="dark"||(!t&&window.matchMedia("(prefers-color-scheme: dark)").matches)){document.documentElement.classList.add("dark");}}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="vi" suppressHydrationWarning>
       <head>
-        <title>Audio Chat</title>
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="min-h-screen w-full" style={{ background: 'linear-gradient(135deg, #1e2746 0%, #263159 100%)' }}>
-        <ModalProvider>
-          <FooterVisibilityProvider>
-            <LayoutWithFooter>{children}</LayoutWithFooter>
-          </FooterVisibilityProvider>
-        </ModalProvider>
-      </body>
+      <body className="min-h-screen antialiased">{children}</body>
     </html>
   );
 }

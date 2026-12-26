@@ -54,12 +54,17 @@ Cập nhật: 26/12/2026. Thiết kế: [ADD.md](ADD.md) (v0.3). Lộ trình: [P
   - `4.3` `deploy/k8s/` (Kustomize): `namespace.yaml`, `configmap.yaml` (`SILENCE_SEC="1.0"`), `secret.example.yaml`, `deployment.yaml` (1 replica `Recreate`, non-root, drop `ALL`, resource limits, liveness probe `/tmp/bot-alive`), `kustomization.yaml`. `kubectl kustomize deploy/k8s` → **OK**.
   - `4.4` Root `justfile` (10 recipe đọc chung duy nhất 1 file `./.env` gitignore & agentignore): `dev-be`, `dev-be-docs`, `dev-fe`, `test`, `cf-secrets`, `k8s-secret`, `bot-run` (tự `pkill` bot cũ + `PYTHONPATH=src exec`), `bot-build`, `bot-up` (`--name recapio` / `--context kind-recapio`), `bot-down`.
 
+- **FE Redesign (`feat/fe-redesign`, đã deploy):**
+  - Migration `0002_meeting_title.sql` (thêm cột `title` vào `meetings`) đã apply local & remote D1 (0.54 ms).
+  - Backend: thêm `PATCH /v1/meetings/:id` (chủ cuộc họp đổi tên), `DELETE /v1/meetings/:id` (Cách A: chủ xóa hẳn, người tham gia khác ẩn khỏi danh sách), đếm `participant_count`/`utterance_count` trong `GET /v1/meetings`. `tsc --noEmit` + `npm test` → **5/5 PASS (105 ms)**. Deploy version `5c0cf830-8390-46ae-bb78-14f531ad3280` (gzip 23.85 KiB, startup 1 ms).
+  - Frontend: workspace 2 cột với nút đổi sáng/tối chuẩn bảng màu Google Gemini (`#ffffff`/`#f0f4f9`/`#d3e3fd` Light · `#131314`/`#1e1f20`/`#282a2c` Dark · gradient `#4285f4 → #9b72cb → #d96570`, `ThemeToggle.tsx`), tìm kiếm & highlight từ khóa + lọc theo người nói client-side, copy & tải `.md`, đổi tên inline, xóa/ẩn có confirm; xóa trang/code thừa v1 (`/pricing`, `/products`, `/blog`, `Footer`, `Header`, `LoginBox`, `Message`, `context/`). `build:cf` → còn 4 route tĩnh (`/`, `/_not-found`, `/login`, `/main`). Deploy version `61b05d29-920d-4272-9927-d67b538ed2b8` (gzip 918.42 KiB, startup 11 ms).
+
 ## Chưa làm / Hoãn
 
 - **Test live end-to-end Bot → Backend → D1 → Thread & UDP `kind-recapio`:** Chưa tạo cụm `kind` tên `recapio` (`kind get clusters` hiện trống), chưa tạo `recapio-bot-secret` có `DISCORD_TOKEN` + `BOT_TOKEN` khớp secret Cloudflare backend, chưa chạy `just bot-up` và chưa test 2–3 người nói song song.
 - **Spike 1.3 (chất lượng Whisper thật):** Có thể test bằng file audio WAV 16 kHz mono bất kỳ.
 - **Discord OAuth & đo CPU Hono TS thật:** Chưa đặt 3 secret Discord OAuth (`DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_REDIRECT_URI`), chưa test live đăng nhập Discord, chưa test live WebSocket qua service binding (Spike 1.4 phần WS) và chưa đo CPU time `POST /bot/v1/meetings/:id/utterances` bằng `wrangler tail`.
-- **Giai đoạn 5–6:** Gemini summary/ask, **redesign UI FE hậu meeting (`5.5`)**, CI/CD + SOPS + Argo CD + Terraform + backup D1.
+- **Giai đoạn 5–6:** Gemini summary/ask (`5.1`–`5.4`, tạm hoãn theo yêu cầu), CI/CD + SOPS + Argo CD + Terraform + backup D1.
 
 ## Lệnh kiểm tra nhanh
 

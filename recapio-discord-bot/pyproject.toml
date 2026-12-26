@@ -1,15 +1,15 @@
 [project]
 name = "recapio-discord-bot"
 version = "0.1.0"
-description = "Add your description here"
-readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "py-cord[voice]",
-    "dotenv",
-    "requests",
+    "py-cord[voice] @ git+https://github.com/Pycord-Development/pycord.git@777bc23ccc8d000cf56248726e25bfa0dc61c49f",
     "numpy",
-    "librosa",
-    "soundfile",
-    "websockets>=15.0.1",
+    "httpx",
 ]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]

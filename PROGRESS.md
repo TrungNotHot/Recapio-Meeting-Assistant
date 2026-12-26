@@ -44,12 +44,22 @@ Cập nhật: 26/12/2026. Thiết kế: [ADD.md](ADD.md) (v0.3). Lộ trình: [P
   - `GET FE /v1/meetings` (không cookie) → `401`
   - `POST BE /bot/v1/meetings` (không token) → `401`
 
+- **Live E2E PASS (26/12/2026):**
+  - Đăng nhập Discord OAuth trên `https://recapio-frontend.trunghqsoft.workers.dev` → **PASS** (cookie `HttpOnly` + service binding `/v1/*`).
+  - `just bot-run` → Discord Voice (DAVE) → RMS gate (`min_rms=80`) + normalize + `SILENCE_SEC=1.0` → `recapio-backend` (`WHISPER_LANGUAGE="vi"`, version `3503220f-7a56-40bf-8bb2-c062de271042`) → Remote D1 `recapio-db` → **`"Lô, lô, lô, 1, 2, 3, 4, 5, 6."`** (1 câu 9.1 s, 0 câu ảo giác).
+  - *Lưu ý:* `VoiceChannel` không có `create_thread()`; gọi `/record` ở kênh Text sẽ tạo Thread, gọi ở chat kênh Voice sẽ đăng thẳng vào chat kênh Voice.
+- **Giai đoạn 4 (local) — `recapio-discord-bot/`, `deploy/k8s/`, `justfile`:**
+  - `4.1` Viết lại bot sạch (xóa code cũ): `config.py`, `segmenter.py` (cắt câu im lặng 1.0 s / tối đa 15 s / bỏ đoạn <0.4 s / RMS gate 80 / normalize, WAV 16 kHz mono), `sender.py` (queue + retry backoff `503` cùng `utteranceId` + dừng khi `429`), `receiver.py` (khớp `VoiceData.pcm` của `py-cord 2.8.2`), `commands.py` (`/record`, `/stop`, `on_voice_state_update`, heartbeat `/tmp/bot-alive`). `uv run pytest -v` → **3/3 PASS**.
+  - `4.2` `recapio-discord-bot/Dockerfile` non-root (`uid 1000`, `ENV PYTHONPATH=/app/src`, cần rebuild lại `just bot-build` trước khi lên k8s).
+  - `4.3` `deploy/k8s/` (Kustomize): `namespace.yaml`, `configmap.yaml` (`SILENCE_SEC="1.0"`), `secret.example.yaml`, `deployment.yaml` (1 replica `Recreate`, non-root, drop `ALL`, resource limits, liveness probe `/tmp/bot-alive`), `kustomization.yaml`. `kubectl kustomize deploy/k8s` → **OK**.
+  - `4.4` Root `justfile` (10 recipe đọc chung duy nhất 1 file `./.env` gitignore & agentignore): `dev-be`, `dev-be-docs`, `dev-fe`, `test`, `cf-secrets`, `k8s-secret`, `bot-run` (tự `pkill` bot cũ + `PYTHONPATH=src exec`), `bot-build`, `bot-up` (`--name recapio` / `--context kind-recapio`), `bot-down`.
+
 ## Chưa làm / Hoãn
 
-- **Spike 1.2 đa người nói & UDP `kind-lab`:** Chưa test 2–3 người nói song song và chưa kiểm chứng voice UDP từ pod `kind-lab` trên WSL2.
+- **Test live end-to-end Bot → Backend → D1 → Thread & UDP `kind-recapio`:** Chưa tạo cụm `kind` tên `recapio` (`kind get clusters` hiện trống), chưa tạo `recapio-bot-secret` có `DISCORD_TOKEN` + `BOT_TOKEN` khớp secret Cloudflare backend, chưa chạy `just bot-up` và chưa test 2–3 người nói song song.
 - **Spike 1.3 (chất lượng Whisper thật):** Có thể test bằng file audio WAV 16 kHz mono bất kỳ.
 - **Discord OAuth & đo CPU Hono TS thật:** Chưa đặt 3 secret Discord OAuth (`DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_REDIRECT_URI`), chưa test live đăng nhập Discord, chưa test live WebSocket qua service binding (Spike 1.4 phần WS) và chưa đo CPU time `POST /bot/v1/meetings/:id/utterances` bằng `wrangler tail`.
-- **Giai đoạn 4–6:** Bot hoàn chỉnh trên `kind-lab`, Gemini summary/ask, CI/CD + SOPS + Argo CD + Terraform + backup D1.
+- **Giai đoạn 5–6:** Gemini summary/ask, **redesign UI FE hậu meeting (`5.5`)**, CI/CD + SOPS + Argo CD + Terraform + backup D1.
 
 ## Lệnh kiểm tra nhanh
 
@@ -65,13 +75,17 @@ cd recapio-front-end
 npm run build:cf
 npm audit --audit-level=critical
 
-# Bot (Spike 1.2 đã dọn, chuyển sang recapio-discord-bot/)
+# Bot (pytest, docker, k8s)
+cd recapio-discord-bot && uv run pytest -v
+just bot-up   # build + kind load recapio + apply deploy/k8s
 ```
 
 ## Bắt đầu lại ở đây (Next step)
 
-1. **Hoàn thiện auth thật trên Cloudflare** (khi có Discord OAuth client, đặt redirect URL `https://recapio-frontend.trunghqsoft.workers.dev/v1/auth/callback` trong Discord Developer Portal):
-   - Đặt 3 secret trong `recapio-backend/`: `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_REDIRECT_URI` (và ghi đè `BOT_TOKEN` khi nối bot).
-   - Test live login Discord + mở WebSocket `/v1/meetings/:id/ws` qua `recapio-frontend` + đo CPU Hono TS bằng `wrangler tail`.
-2. **Trước Giai đoạn 4:** chạy live **Spike 1.2** (`py-cord` DAVE) trên Discord với 2–3 người/luồng nói. Nếu pass → tách nhánh `feat/phase-4-bot-k8s` làm bot hoàn chỉnh + Dockerfile + k8s `kind-lab` (có thể giao Claude `w17:p6` làm song song).
-3. Lưu ý mạng: nếu VPN công ty (`192.168.200.x`) chặn `*.workers.dev`, tắt VPN khi gọi cloud Workers.
+1. **Giai đoạn 5 (trên nhánh `feat/phase-5-gemini-summary`):**
+   - `5.1` Backend: tạo biên bản tự động bằng model Gemini cấu hình env (`GEMINI_API_KEY`, `GEMINI_MODEL`) khi đóng cuộc họp + `POST /v1/meetings/:id/summary` tạo lại; Gemini lỗi vẫn đóng cuộc họp bình thường.
+   - `5.2` Bot: `/stop` xả hết hàng đợi trước khi gọi `/end` và gửi link biên bản vào kênh.
+   - `5.3` Web: xem, tạo lại, xuất PDF (sanitize HTML bằng DOMPurify trước khi xuất PDF).
+   - `5.4` Hỏi AI (`POST /v1/meetings/:id/ask`) về đoạn transcript được chọn (người ngoài bị `403`).
+   - `5.5` Thiết kế lại UI FE theo vai trò hậu meeting & quản lý (gọn trên desktop & mobile, vẫn prerender tĩnh).
+2. **Song song / sau Giai đoạn 5:** test chạy bot trong `kind-recapio` (`kind create cluster --name recapio && just bot-up`, rebuild image kèm `PYTHONPATH=/app/src` & RMS gate) và sang **Giai đoạn 6** (CI/CD, SOPS, Argo CD, Terraform, backup D1).

@@ -83,7 +83,7 @@ flowchart TB
         AI["Workers AI"]
     end
 
-    subgraph K["kind cluster lab, namespace recapio"]
+    subgraph K["kind cluster recapio, namespace recapio"]
         O["bot (Python, py-cord)"]
     end
 
@@ -293,7 +293,7 @@ Service nào chạy ở đâu: xem [PLAN.md](PLAN.md#service-nào-deploy-ở-đ�
 - Một replica vì hai bot cùng token sẽ xử lý trùng.
 - Image nạp bằng `kind load`, về sau lấy từ GHCR.
 - Container chạy non-root, có resource request, limit và liveness probe.
-- Lệnh luôn chỉ định context `kind-lab`.
+- Lệnh luôn chỉ định context `kind-recapio`.
 
 ## 10. Bảo mật
 

@@ -26,17 +26,11 @@ cf-secrets:
         fi
     done
 
-k8s-secret:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    test -f .env || { echo "Missing root .env"; exit 1; }
-    set -a && source .env && set +a
-    args=(--from-literal=DISCORD_TOKEN="${DISCORD_TOKEN:?missing DISCORD_TOKEN}" --from-literal=BOT_TOKEN="${BOT_TOKEN:?missing BOT_TOKEN}")
-    if [ -n "${GUILD_ID:-}" ]; then
-        args+=(--from-literal=GUILD_ID="$GUILD_ID")
-    fi
-    kubectl --context kind-recapio create namespace recapio --dry-run=client -o yaml | kubectl --context kind-recapio apply -f -
-    kubectl --context kind-recapio -n recapio create secret generic recapio-bot-secret "${args[@]}" --dry-run=client -o yaml | kubectl --context kind-recapio apply -f -
+deploy-be:
+    cd recapio-backend && npm run deploy
+
+deploy-fe:
+    cd recapio-front-end && npm run deploy:cf
 
 bot-run:
     #!/usr/bin/env bash
@@ -48,13 +42,3 @@ bot-run:
 
 bot-build:
     docker build -t recapio-bot:local recapio-discord-bot
-
-bot-up: bot-build
-    #!/usr/bin/env bash
-    set -euo pipefail
-    kind load docker-image recapio-bot:local --name recapio
-    kubectl --context kind-recapio apply -k deploy/k8s
-    just k8s-secret
-
-bot-down:
-    kubectl --context kind-recapio delete -k deploy/k8s --ignore-not-found

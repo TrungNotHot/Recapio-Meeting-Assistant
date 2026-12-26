@@ -1,7 +1,6 @@
 # Secrets
 .env*
 !.env.example
-deploy/k8s/secret.yaml
 
 __pycache__/
 

@@ -1,0 +1,66 @@
+# Recapio – Session Footprint
+
+Cập nhật: 26/12/2026. Thiết kế: [ADD.md](ADD.md) (v0.3). Lộ trình: [PLAN.md](PLAN.md).
+
+## Quyết định đã chốt
+
+- **Backend:** TypeScript (Hono) trên Cloudflare Workers (chuyển từ Python sau Spike 1.1).
+- **Database:** Cloudflare D1 (SQLite), lưu transcript **vĩnh viễn** (không tự xóa).
+- **Data model:** `participants(meeting_id, discord_id)` **không FK** sang `users`; 3 lớp ghi nhận người tham gia (snapshot khi mở cuộc họp, `POST /bot/v1/meetings/{id}/participants` khi join/leave, upsert phòng hờ khi nhận utterance). 3 index bắt buộc.
+- **ASR:** Workers AI `@cf/openai/whisper-large-v3-turbo` (giữ interface `Transcriber`, không tinh chỉnh ASR).
+- **Quyền xem:** Chỉ người từng có mặt trong kênh voice lúc ghi (`participants`).
+- **Quy trình:** Ponytail `full`; được phép gọi Claude ở Herdr (`w17:p6` hoặc pane mới) khi có task song song. Không tự `git commit`.
+- **Branching:** Mỗi feature/giai đoạn tách 1 branch riêng từ `main` (vd: `feat/phase-4-bot-k8s`, `feat/phase-5-gemini-summary`, `feat/phase-6-devops`), review xong mới merge vào `main`.
+
+## Đã xong
+
+- **Mốc 0:** Tài liệu gốc đã commit, code cũ lưu ở nhánh `legacy/v1`.
+- **Spike 1.1 (`spikes/1.1-py-worker/REPORT.md`):** Chạy thật trên Cloudflare Free — 30/30 WAV 15 s pass chức năng, nhưng Python Worker tốn CPU median **38 ms** (p90 90 ms, max 117 ms) vượt 10 ms Free → chốt chuyển **TypeScript (Hono)**. Đã xóa Worker & D1 `recapio-spike-1-1` trên cloud.
+- **Spike 1.2 (`spikes/1.2-pycord-dave/bot.py`):** Đã dựng code tối giản ghim `py-cord[voice]` commit `777bc23ccc8d000cf56248726e25bfa0dc61c49f` + `davey 0.1.7` + `numpy` (bỏ `librosa`/`soundfile`), máy có `libopus.so.0`. `bot.py --self-test` PASS. **Chưa test Discord voice thật (hoãn tới trước Giai đoạn 4).**
+- **Giai đoạn 2 (local) — `recapio-backend/`:**
+  - `2.5` Đã xóa toàn bộ code Go cũ (0 file `.go` còn lại trong repo).
+  - `2.1` Schema D1 + 3 index tại `recapio-backend/migrations/0001_init.sql` (`db:migrate:local` PASS, 9 commands).
+  - `2.2` Auth: `BOT_TOKEN` (SHA-256 constant-time), Discord OAuth2 (`state` CSRF cookie), HS256 JWT qua Web Crypto trong cookie `HttpOnly; SameSite=Lax`, middleware `requireUser` & `requireParticipant`.
+  - `2.3` API đầy đủ `/bot/v1/*` (mở họp, participants join/leave, utterances có dedup `client_id` + defensive upsert + giới hạn 2 MB `413` + map lỗi `429`/`503`, đóng họp) và `/v1/*` (`health`, `meetings`, `utterances`, `ws`, `summary`).
+  - `2.4` Durable Object `MeetingRoom` dùng WebSocket Hibernation API (`src/meeting-room.ts`).
+  - Đã pass: `npm run typecheck`, `npm run db:migrate:local`, `npm test` (3/3 PASS trong `workerd`).
+
+- **Giai đoạn 3 (local) — `recapio-front-end/`:**
+  - `3.1` Nâng **Next.js `16.5.3`** (Turbopack) + `@opennextjs/cloudflare 1.21.2`, xóa các gói thừa (`stripe`, `js-cookie`, `react-cookie`, `highlight.js`, `html2pdf.js`, `jspdf`, `marked`, `react-markdown`). `npm audit --audit-level=critical` → **PASS (0 critical; còn 1 high `tar`, 4 moderate `terser` trong OpenNext)**.
+  - `3.2` Đã xóa `/api/gemini`, `app/redirect`, `redirect-temp`, `Ai_Agent.tsx` (ẩn tóm tắt & hỏi AI tới Giai đoạn 5).
+  - `3.3` Nối API tương đối `/v1/*` + ID dạng chuỗi: `/` → `/main`, `/login` → `/v1/auth/login`, `/main` gọi `/v1/auth/me` + `/v1/meetings` + logout, `ChatRoom` tải `/v1/meetings/:id/utterances` và mở WebSocket cùng origin `/v1/meetings/:id/ws` (dedup theo `client_id`, sort `started_at ASC`).
+  - `3.4` Cấu hình `open-next.config.ts`, `custom-worker.ts` (service binding `BACKEND` chuyển `/v1/*` sang `recapio-backend`), `wrangler.jsonc`. `npm run build:cf` → **PASS** (mọi route đều prerender tĩnh `○`, tránh giới hạn 10 ms CPU SSR).
+
+## Chưa làm / Hoãn
+
+- **Spike 1.2 (live Discord DAVE):** Chạy trước khi bắt đầu Giai đoạn 4.
+- **Spike 1.3 (chất lượng Whisper thật):** Có thể test bằng file audio WAV 16 kHz mono bất kỳ.
+- **Giai đoạn 2–3 (cloud deploy):** Chưa tạo D1 thật trên Cloudflare, chưa đặt `wrangler secret` (`BOT_TOKEN`, `JWT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_REDIRECT_URI`), chưa `wrangler deploy` cho `recapio-backend` và `recapio-frontend`, chưa kiểm chứng live service binding `/v1/*` + WebSocket (Spike 1.4) và chưa đo CPU thật của Hono TS trên cloud.
+- **Giai đoạn 4–6:** Bot hoàn chỉnh trên `kind-lab`, Gemini summary/ask, CI/CD + SOPS + Argo CD + Terraform + backup D1.
+
+## Lệnh kiểm tra nhanh
+
+```bash
+# Backend (Hono TS)
+cd recapio-backend
+npm run typecheck
+npm run db:migrate:local
+npm test
+
+# Frontend (Next.js 16 + OpenNext Cloudflare)
+cd recapio-front-end
+npm run build:cf
+npm audit --audit-level=critical
+
+# Spike 1.2 (cần Discord token khi test thật)
+cd spikes/1.2-pycord-dave
+DISCORD_TOKEN="<token>" GUILD_ID="<guild_id>" uv run python bot.py
+```
+
+## Bắt đầu lại ở đây (Next step)
+
+1. **Deploy Giai đoạn 2 + 3 lên Cloudflare** (khi có Discord OAuth client):
+   - Backend (`recapio-backend/`): tạo D1 `recapio-db`, cập nhật `database_id` trong `wrangler.jsonc`, chạy `wrangler d1 migrations apply recapio-db --remote`, đặt `wrangler secret`, chạy `wrangler deploy`.
+   - Frontend (`recapio-front-end/`): chạy `npm run deploy:cf`, sau đó test login Discord + `/v1/*` + WebSocket qua một địa chỉ `*.workers.dev` (xác nhận Spike 1.4) và đo CPU bằng `wrangler tail`.
+2. **Trước Giai đoạn 4:** chạy live **Spike 1.2** (`py-cord` DAVE) trên Discord với 2–3 người/luồng nói. Nếu pass → triển khai **Giai đoạn 4** (bot hoàn chỉnh + Dockerfile + k8s `kind-lab`, có thể giao Claude `w17:p6` làm song song).
+3. Lưu ý mạng: DNS công ty (`192.168.200.x`) chặn `*.workers.dev` — tắt VPN khi gọi cloud Workers.

@@ -91,7 +91,7 @@ Làm trước mọi thứ khác. Code thử, chưa cần đẹp.
 
 | # | Việc | Đạt khi |
 |---|---|---|
-| 2.1 | Schema D1 theo ADD mục 6 (gồm 3 index và `participants` không FK sang `users`) — **local xong**, chờ migration cloud | Migration chạy local ✅, cloud chờ deploy |
+| 2.1 | Schema D1 theo ADD mục 6 (gồm 3 index và `participants` không FK sang `users`) — **đã xong** | Migration local & cloud `recapio-db` ✅ |
 | 2.2 | Discord OAuth, JWT, kiểm tra người tham gia — **local xong** | Test 401/403 ✅, chờ OAuth client cloud |
 | 2.3 | API `/bot/v1` và `/v1` theo ADD mục 7 (gồm `POST /bot/v1/meetings/{id}/participants` và defensive upsert `participants` khi nhận utterance), có xác thực ngay từ đầu — **local xong** | Test qua (`npm test` 3/3 ✅) |
 | 2.4 | Durable Object `MeetingRoom` — **local xong** | Hai WebSocket nhận câu mới (`npm test` ✅) |
@@ -104,7 +104,7 @@ Làm trước mọi thứ khác. Code thử, chưa cần đẹp.
 | 3.1 | Nâng `next` 16.5, bỏ thư viện thừa — **đã xong** (`next 16.5.3`, bỏ `stripe`, `js-cookie`, `react-cookie`, `marked`, `react-markdown`, `jspdf`, `html2pdf.js`, `highlight.js`) | `npm audit --audit-level=critical` 0 critical ✅ |
 | 3.2 | Bỏ `/api/gemini` trước khi deploy; ẩn tóm tắt và hỏi AI tới giai đoạn 5 — **đã xong** | Không còn route/call `/api/gemini` ✅ |
 | 3.3 | Dùng API mới, đường dẫn tương đối, ID dạng chuỗi — **local xong** | Build tĩnh pass; chờ deploy để test login thật |
-| 3.4 | Deploy bằng `@opennextjs/cloudflare` — **build local xong** (`custom-worker.ts` service binding `BACKEND`) | `npm run build:cf` ✅; chờ deploy sau BE |
+| 3.4 | Deploy bằng `@opennextjs/cloudflare` — **đã deploy** (`custom-worker.ts` service binding `BACKEND`) | Mở được `https://recapio-frontend.trunghqsoft.workers.dev` ✅ |
 
 ## Giai đoạn 4 – Bot hoàn chỉnh trên k8s
 

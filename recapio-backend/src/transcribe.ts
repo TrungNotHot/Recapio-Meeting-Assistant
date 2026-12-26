@@ -24,13 +24,14 @@ export class WorkersAiTranscriber implements Transcriber {
   constructor(
     private readonly ai: Ai,
     private readonly model: string,
+    private readonly language?: string,
   ) {}
 
   async transcribe(audio: Uint8Array): Promise<string> {
     try {
-      const result = (await this.ai.run(this.model as keyof AiModels, {
-        audio: bytesToBase64(audio),
-      })) as { text?: string };
+      const input: { audio: string; language?: string } = { audio: bytesToBase64(audio) };
+      if (this.language) input.language = this.language;
+      const result = (await this.ai.run(this.model as keyof AiModels, input)) as { text?: string };
       return (result?.text ?? "").trim();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);

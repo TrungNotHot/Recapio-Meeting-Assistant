@@ -18,7 +18,7 @@ trình duyệt ──> [FE Worker] ──/v1──> [BE Worker] ──> D1
                                           │     └──> Gemini
 Discord <──> (bot) ──HTTPS /bot/v1────────┘
 
-[ ] = Cloudflare    ( ) = pod trong kind "lab"
+[ ] = Cloudflare    ( ) = pod trong kind "recapio"
 ```
 
 ## Service nào deploy ở đâu
@@ -30,7 +30,7 @@ Discord <──> (bot) ──HTTPS /bot/v1────────┘
 | Database | Cloudflare D1 | Migration bằng `wrangler` | 2 |
 | Realtime | Cloudflare Durable Objects | Đi kèm backend | 2 |
 | Nhận dạng giọng nói | Cloudflare Workers AI | Binding, không deploy | 2 |
-| `bot` (Python) | kind `lab` | Deployment, 1 replica | 4 |
+| `bot` (Python) | kind `recapio` | Deployment, 1 replica | 4 |
 | Tóm tắt, hỏi đáp | Google Gemini | Gọi API | 5 |
 | Source, CI, image | GitHub, Actions, GHCR | Không deploy | 6 |
 
@@ -38,9 +38,9 @@ Không còn dùng: Postgres, Traefik, gateway.
 
 ## Cụm kind
 
-Dùng cụm `lab` (context `kind-lab`).
+Dùng cụm `recapio` (context `kind-recapio`).
 
-- Lệnh ghi rõ `--context kind-lab`, không dựa vào context hiện hành.
+- Lệnh ghi rõ `--context kind-recapio`, không dựa vào context hiện hành.
 - Secret nằm trong file `.env` đã gitignore.
 
 ## Cấu trúc thư mục
@@ -50,7 +50,7 @@ recapio-backend/       Worker TypeScript (Hono): src/, migrations/, wrangler.jso
 recapio-front-end/     Next.js + wrangler.jsonc
 recapio-discord-bot/   bot + Dockerfile
 deploy/k8s/            manifest của bot (Kustomize)
-Makefile               dev, deploy, bot-up, bot-down
+justfile               dev, deploy, bot-up, bot-down
 ```
 
 ## Thứ tự thực hiện
@@ -61,8 +61,8 @@ Làm lần lượt từ trên xuống, xong mốc trước mới sang mốc sau.
 |---|---|---|---|
 | [x] | 0 | Commit tài liệu hiện tại | Code mới tách khỏi thay đổi cũ |
 | [x] | 1 | Thử hai rủi ro | Đã chốt Hono TS và `py-cord` DAVE |
-| [ ] | 2 | Backend | API có xác thực chạy trên Cloudflare |
-| [ ] | 3 | Front-end | Đăng nhập và xem cuộc họp trên web |
+| [x] | 2 | Backend | API có xác thực chạy trên Cloudflare |
+| [x] | 3 | Front-end | Đăng nhập và xem cuộc họp trên web |
 | [ ] | 4 | Bot trên k8s | Nói trong Discord, chữ hiện trên web |
 | [ ] | 5 | Biên bản và Hỏi AI | `/stop` xong là có biên bản |
 | [ ] | 6 | DevOps | Push là deploy, có giám sát và sao lưu |
@@ -110,10 +110,10 @@ Làm trước mọi thứ khác. Code thử, chưa cần đẹp.
 
 | # | Việc | Đạt khi |
 |---|---|---|
-| 4.1 | Viết bot theo ADD 5.1: cắt câu, gửi, thử lại | Nói trong Discord, chữ hiện trên web |
-| 4.2 | Dockerfile bot (non-root) | `docker build` xong, chạy được |
-| 4.3 | `deploy/k8s`: Deployment 1 replica, Secret, ConfigMap, liveness probe | Pod Ready, `/record` hoạt động từ trong cụm |
-| 4.4 | Makefile | `make bot-up` dựng lại đủ |
+| 4.1 | Viết bot theo ADD 5.1: cắt câu, gửi, thử lại + đẩy live transcript vào Discord Thread/chat Voice — **live E2E PASS** | `"Lô, lô, lô, 1, 2, 3, 4, 5, 6."` (D1 `recapio-db`, 0 ảo giác) ✅ |
+| 4.2 | Dockerfile bot (non-root) — **build xong** | `docker build recapio-bot:local` ✅ |
+| 4.3 | `deploy/k8s`: Deployment 1 replica, Secret, ConfigMap, liveness probe — **manifest xong** | `kubectl kustomize` ✅; chờ tạo Secret & chạy `kind-recapio` |
+| 4.4 | justfile — **đã xong** | `dev-*`, `test`, `bot-run/build/up/down` ✅ |
 
 ## Giai đoạn 5 – Biên bản và Hỏi AI (Gemini)
 
@@ -125,6 +125,7 @@ Làm sau khi bot chạy, để thử trên transcript thật.
 | 5.2 | Bot: khi `/stop` gửi hết hàng đợi rồi mới đóng, đăng link vào kênh | Link mở ra biên bản đủ cả câu cuối |
 | 5.3 | Web: xem, tạo lại, xuất PDF (có làm sạch HTML / sanitize trước khi xuất PDF) | Xuất được PDF |
 | 5.4 | Hỏi AI về đoạn được chọn | Người ngoài cuộc họp bị 403 |
+| 5.5 | Thiết kế lại UI FE theo vai trò hậu meeting & quản lý (danh sách cuộc họp, đọc/tìm kiếm transcript, biên bản/PDF, Hỏi AI; bỏ các trang thừa v1 như pricing/products/blog nếu không dùng) | Giao diện gọn, rõ ràng trên desktop & mobile, vẫn prerender tĩnh |
 
 ## Giai đoạn 6 – DevOps
 

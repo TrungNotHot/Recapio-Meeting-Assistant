@@ -17,7 +17,12 @@ export function createApp(options: AppOptions = {}): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   const getTranscriber =
     options.getTranscriber ??
-    ((env: Env) => new WorkersAiTranscriber(env.AI, env.WHISPER_MODEL || DEFAULT_WHISPER_MODEL));
+    ((env: Env) =>
+      new WorkersAiTranscriber(
+        env.AI,
+        env.WHISPER_MODEL || DEFAULT_WHISPER_MODEL,
+        env.WHISPER_LANGUAGE,
+      ));
 
   registerDocsRoutes(app);
   registerAuthRoutes(app);

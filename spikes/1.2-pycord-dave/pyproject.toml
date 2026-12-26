@@ -1,0 +1,8 @@
+[project]
+name = "spike-1-2-pycord-dave"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "py-cord[voice] @ git+https://github.com/Pycord-Development/pycord.git@777bc23ccc8d000cf56248726e25bfa0dc61c49f",
+    "numpy",
+]

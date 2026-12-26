@@ -6,32 +6,28 @@
     "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "build:cf": "opennextjs-cloudflare build",
+    "deploy:cf": "opennextjs-cloudflare build && wrangler deploy"
   },
   "dependencies": {
     "@heroicons/react": "^2.2.0",
-    "highlight.js": "^11.11.1",
-    "html2pdf.js": "^0.10.3",
-    "js-cookie": "^3.0.5",
-    "jspdf": "^3.0.1",
-    "marked": "^16.1.0",
-    "next": "15.3.4",
+    "next": "^16.1.0",
     "react": "^19.0.0",
-    "react-cookie": "^8.0.1",
-    "react-dom": "^19.0.0",
-    "react-markdown": "^10.1.0",
-    "stripe": "^18.3.0"
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250901.0",
     "@eslint/eslintrc": "^3",
+    "@opennextjs/cloudflare": "^1.15.0",
     "@tailwindcss/postcss": "^4",
-    "@types/js-cookie": "^3.0.6",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "15.3.4",
+    "eslint-config-next": "^16.1.0",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "wrangler": "^4.0.0"
   }
 }

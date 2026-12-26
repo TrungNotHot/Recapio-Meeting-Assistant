@@ -1,6 +1,6 @@
 # Recapio – plan
 
-Cập nhật: 25/12/2026. Thiết kế: [ADD.md](ADD.md).
+Cập nhật: 26/12/2026. Thiết kế: [ADD.md](ADD.md).
 
 ## Mục tiêu
 
@@ -26,7 +26,7 @@ Discord <──> (bot) ──HTTPS /bot/v1────────┘
 | Service | Chạy ở đâu | Dạng triển khai | Có từ giai đoạn |
 |---|---|---|---|
 | `frontend` (Next.js) | Cloudflare Workers | OpenNext + `wrangler` | 3 |
-| `backend` (FastAPI) | Cloudflare Python Workers | `pywrangler` | 2 |
+| `backend` (Hono TS) | Cloudflare Workers | `wrangler` | 2 |
 | Database | Cloudflare D1 | Migration bằng `wrangler` | 2 |
 | Realtime | Cloudflare Durable Objects | Đi kèm backend | 2 |
 | Nhận dạng giọng nói | Cloudflare Workers AI | Binding, không deploy | 2 |
@@ -46,7 +46,7 @@ Dùng cụm `lab` (context `kind-lab`).
 ## Cấu trúc thư mục
 
 ```
-recapio-backend/       Worker Python: src/, migrations/, wrangler.jsonc
+recapio-backend/       Worker TypeScript (Hono): src/, migrations/, wrangler.jsonc
 recapio-front-end/     Next.js + wrangler.jsonc
 recapio-discord-bot/   bot + Dockerfile
 deploy/k8s/            manifest của bot (Kustomize)
@@ -59,8 +59,8 @@ Làm lần lượt từ trên xuống, xong mốc trước mới sang mốc sau.
 
 | Xong | Thứ tự | Giai đoạn | Mốc đạt được |
 |---|---|---|---|
-| [ ] | 0 | Commit tài liệu hiện tại | Code mới tách khỏi thay đổi cũ |
-| [ ] | 1 | Thử hai rủi ro | Biết chắc dùng được Python Worker và `py-cord` |
+| [x] | 0 | Commit tài liệu hiện tại | Code mới tách khỏi thay đổi cũ |
+| [ ] | 1 | Thử hai rủi ro | Đã chốt Hono TS; kiểm chứng `py-cord` DAVE |
 | [ ] | 2 | Backend | API có xác thực chạy trên Cloudflare |
 | [ ] | 3 | Front-end | Đăng nhập và xem cuộc họp trên web |
 | [ ] | 4 | Bot trên k8s | Nói trong Discord, chữ hiện trên web |
@@ -77,9 +77,9 @@ Làm trước mọi thứ khác. Code thử, chưa cần đẹp.
 
 | # | Việc | Đạt khi |
 |---|---|---|
-| 1.1 | Worker Python thử, có kiểm tra token: nhận wav, gọi Workers AI, ghi D1, đẩy qua Durable Object WebSocket | Chạy trên gói free với wav 15 giây, không lỗi vượt CPU |
-| 1.2 | Bot thử bằng `py-cord` (ghim một commit trên `master`), chạy trên máy: vào kênh, ghi wav từng người | 2–3 người cùng nói, nghe được file, đúng người |
-| 1.3 | Thử giọng thật, tiếng Việt chen tiếng Anh | Chữ chấp nhận được |
+| 1.1 | ~~Worker Python thử~~ **Đã xong:** chạy được nhưng CPU median 38 ms (>10 ms free) → **chốt chuyển TypeScript (Hono)** (xem `spikes/1.1-py-worker/REPORT.md`) | Đã chốt hướng |
+| 1.2 | Bot thử bằng `py-cord` (ghim một commit trên `master`), chạy trên máy: vào kênh, ghi wav từng người (bỏ `librosa`, `soundfile`; chỉ decode Opus → PCM → WAV 16 kHz mono; nếu đã có cụm `kind-lab`, kiểm tra sớm voice UDP từ pod) | 2–3 người cùng nói, nghe được file, đúng người |
+| 1.3 | Thử giọng thật, tiếng Việt chen tiếng Anh — kiểm tra nhanh chất lượng thực tế của Workers AI `whisper-large-v3-turbo` (không đầu tư tinh chỉnh ASR) | Chữ chấp nhận được |
 | 1.4 | Thử FE Worker chuyển tiếp `/v1` và WebSocket sang BE bằng service binding | Trình duyệt nhận được tin qua một địa chỉ |
 
 **Nếu không đạt:**
@@ -91,20 +91,20 @@ Làm trước mọi thứ khác. Code thử, chưa cần đẹp.
 
 | # | Việc | Đạt khi |
 |---|---|---|
-| 2.1 | Schema D1 theo ADD mục 6 | Migration chạy local và trên cloud |
-| 2.2 | Discord OAuth, JWT, kiểm tra người tham gia | Người ngoài cuộc họp bị 403 |
-| 2.3 | API `/bot/v1` và `/v1` theo ADD mục 7, có xác thực ngay từ đầu | Test qua; gọi không token bị 401 |
-| 2.4 | Durable Object `MeetingRoom` | Hai trình duyệt cùng nhận câu mới |
-| 2.5 | Xóa code Go (bản cũ ở `legacy/v1`) | Repo không còn file `.go` |
+| 2.1 | Schema D1 theo ADD mục 6 (gồm 3 index và `participants` không FK sang `users`) — **local xong**, chờ migration cloud | Migration chạy local ✅, cloud chờ deploy |
+| 2.2 | Discord OAuth, JWT, kiểm tra người tham gia — **local xong** | Test 401/403 ✅, chờ OAuth client cloud |
+| 2.3 | API `/bot/v1` và `/v1` theo ADD mục 7 (gồm `POST /bot/v1/meetings/{id}/participants` và defensive upsert `participants` khi nhận utterance), có xác thực ngay từ đầu — **local xong** | Test qua (`npm test` 3/3 ✅) |
+| 2.4 | Durable Object `MeetingRoom` — **local xong** | Hai WebSocket nhận câu mới (`npm test` ✅) |
+| 2.5 | ~~Xóa code Go (bản cũ ở `legacy/v1`)~~ **Đã xong** | Repo không còn file `.go` ✅ |
 
 ## Giai đoạn 3 – Front-end
 
 | # | Việc | Đạt khi |
 |---|---|---|
-| 3.1 | Nâng `next` 16.5, bỏ thư viện thừa | `npm audit` không còn critical |
-| 3.2 | Bỏ `/api/gemini` trước khi deploy; ẩn tóm tắt và hỏi AI tới giai đoạn 5 | Bản deploy không còn đường gọi Gemini |
-| 3.3 | Dùng API mới, đường dẫn tương đối, ID dạng chuỗi | Đăng nhập, xem được cuộc họp |
-| 3.4 | Deploy bằng `@opennextjs/cloudflare` | Mở được trên `*.workers.dev` |
+| 3.1 | Nâng `next` 16.5, bỏ thư viện thừa — **đã xong** (`next 16.5.3`, bỏ `stripe`, `js-cookie`, `react-cookie`, `marked`, `react-markdown`, `jspdf`, `html2pdf.js`, `highlight.js`) | `npm audit --audit-level=critical` 0 critical ✅ |
+| 3.2 | Bỏ `/api/gemini` trước khi deploy; ẩn tóm tắt và hỏi AI tới giai đoạn 5 — **đã xong** | Không còn route/call `/api/gemini` ✅ |
+| 3.3 | Dùng API mới, đường dẫn tương đối, ID dạng chuỗi — **local xong** | Build tĩnh pass; chờ deploy để test login thật |
+| 3.4 | Deploy bằng `@opennextjs/cloudflare` — **build local xong** (`custom-worker.ts` service binding `BACKEND`) | `npm run build:cf` ✅; chờ deploy sau BE |
 
 ## Giai đoạn 4 – Bot hoàn chỉnh trên k8s
 
@@ -121,9 +121,9 @@ Làm sau khi bot chạy, để thử trên transcript thật.
 
 | # | Việc | Đạt khi |
 |---|---|---|
-| 5.1 | Backend: tạo biên bản bằng `gemini-3.6-flash` khi đóng cuộc họp; Gemini lỗi vẫn đóng được | Đóng cuộc họp là có biên bản |
+| 5.1 | Backend: tạo biên bản bằng model Gemini cấu hình qua biến môi trường (mặc định bản Flash hiện hành) khi đóng cuộc họp; Gemini lỗi vẫn đóng được | Đóng cuộc họp là có biên bản |
 | 5.2 | Bot: khi `/stop` gửi hết hàng đợi rồi mới đóng, đăng link vào kênh | Link mở ra biên bản đủ cả câu cuối |
-| 5.3 | Web: xem, tạo lại, xuất PDF | Xuất được PDF |
+| 5.3 | Web: xem, tạo lại, xuất PDF (có làm sạch HTML / sanitize trước khi xuất PDF) | Xuất được PDF |
 | 5.4 | Hỏi AI về đoạn được chọn | Người ngoài cuộc họp bị 403 |
 
 ## Giai đoạn 6 – DevOps

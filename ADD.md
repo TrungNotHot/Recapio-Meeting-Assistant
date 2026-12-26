@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Phiên bản | 0.2 (bản nháp) |
-| Ngày | 25/12/2026 |
+| Phiên bản | 0.3 |
+| Ngày | 26/12/2026 |
 | Trạng thái | Thiết kế đích, **chưa triển khai** |
 | Tài liệu liên quan | [PLAN.md](PLAN.md) (lộ trình) |
 
@@ -77,7 +77,7 @@ flowchart TB
 
     subgraph CF["Cloudflare"]
         F["frontend Worker (Next.js)"]
-        A["backend Worker (Python, FastAPI)"]
+        A["backend Worker (TypeScript, Hono)"]
         R["Durable Object MeetingRoom"]
         DB[("D1")]
         AI["Workers AI"]
@@ -101,7 +101,7 @@ flowchart TB
 |---|---|---|---|
 | `bot` | kind, 1 replica | Nhận lệnh, nhận audio, cắt câu, gửi backend | Bộ đệm audio, hàng đợi gửi lại |
 | `frontend` | Workers | Giao diện, xuất PDF, chuyển tiếp `/v1` sang backend | Không |
-| `backend` | Python Workers | Xác thực, nghiệp vụ, gọi model, lưu | Không |
+| `backend` | Workers (TypeScript, Hono) | Xác thực, nghiệp vụ, gọi model, lưu | Không |
 | `MeetingRoom` | Durable Objects | Giữ WebSocket của một cuộc họp và phát câu mới | Danh sách kết nối |
 | `D1` | Cloudflare | Dữ liệu | Toàn bộ |
 
@@ -147,7 +147,6 @@ Build bằng `@opennextjs/cloudflare`. Entry Worker tùy biến chuyển `/v1/*`
 
 ```mermaid
 erDiagram
-    users ||--o{ participants : "tham gia"
     meetings ||--o{ participants : "có"
     meetings ||--o{ utterances : "gồm"
     meetings ||--o{ summaries : "có"
@@ -155,24 +154,32 @@ erDiagram
     users {
         text discord_id PK
         text username
-        text email
+        text avatar_url
+        text created_at
+        text last_login_at
     }
     meetings {
-        integer id PK
+        text id PK
         text guild_id
+        text guild_name
         text channel_id
+        text channel_name
+        text started_by
+        text status
         text started_at
         text ended_at
     }
     participants {
-        integer meeting_id FK
-        text discord_id FK
+        text meeting_id PK,FK
+        text discord_id PK
         text display_name
+        text first_joined_at
+        text last_left_at
     }
     utterances {
         integer id PK
         text client_id UK
-        integer meeting_id FK
+        text meeting_id FK
         text speaker_id
         text content
         text started_at
@@ -180,23 +187,27 @@ erDiagram
     }
     summaries {
         integer id PK
-        integer meeting_id FK
+        text meeting_id FK
         text content
         text model
         text created_at
     }
 ```
 
-- ID Discord lưu và truyền **dạng chuỗi**, vì lớn hơn giới hạn số nguyên chính xác của JavaScript.
-- Thêm `meetings`: code cũ dùng ID kênh làm `meeting_id`, nên các cuộc họp cùng kênh bị trộn.
+- ID Discord lưu và truyền **dạng chuỗi** (Snowflake), vì lớn hơn giới hạn số nguyên chính xác của JavaScript.
+- `meetings.id` dùng UUID/ULID; thêm `guild_name`, `channel_name`, `started_by`, `status` (`recording | ended`) để hiển thị danh sách cuộc họp.
+- Tách `participants` khỏi `users` (không FK `participants.discord_id -> users.discord_id`) vì người trong kênh voice có thể chưa từng đăng nhập web; mỗi `(meeting_id, discord_id)` chỉ giữ 1 dòng đơn giản (`first_joined_at`, `last_left_at`).
+- Ghi nhận người có mặt theo 3 lớp: snapshot khi mở cuộc họp (`POST /bot/v1/meetings`), cập nhật khi vào/ra kênh voice (`POST /bot/v1/meetings/{id}/participants`), và upsert phòng hờ (`ON CONFLICT DO NOTHING`) khi nhận utterance.
 - `utterances.client_id` chống ghi trùng khi bot gửi lại.
-- Thời gian lưu dạng ISO 8601.
+- Thời gian lưu dạng ISO 8601 (UTC). Transcript lưu **vĩnh viễn** trên D1 (không tự xóa).
+- 3 index bắt buộc: `participants(discord_id, meeting_id)`, `utterances(meeting_id, started_at)`, `summaries(meeting_id, created_at DESC)`.
 
 ## 7. Giao diện
 
 | Method, đường dẫn | Ai gọi | Xác thực | Việc |
 |---|---|---|---|
-| `POST /bot/v1/meetings` | bot | bot token | Mở cuộc họp |
+| `POST /bot/v1/meetings` | bot | bot token | Mở cuộc họp (kèm tên server/kênh và danh sách người đang trong voice) |
+| `POST /bot/v1/meetings/{id}/participants` | bot | bot token | Ghi nhận người vào/ra kênh voice |
 | `POST /bot/v1/meetings/{id}/utterances` | bot | bot token | Gửi một câu (wav, `utteranceId`, người nói, thời gian) |
 | `POST /bot/v1/meetings/{id}/end` | bot | bot token | Đóng cuộc họp và tạo biên bản |
 | `GET /v1/auth/login`, `GET /v1/auth/callback` | trình duyệt | công khai | Đăng nhập |
@@ -310,7 +321,7 @@ Service nào chạy ở đâu: xem [PLAN.md](PLAN.md#service-nào-deploy-ở-đ�
 | D1 | Nhận dạng theo từng câu, không streaming | Đơn giản, không tự nuôi model | Chữ hiện sau khi nói xong |
 | D2 | Workers AI Whisper large-v3-turbo | Free, không cần GPU | Có hạn mức |
 | D3 | Đưa tối đa lên Cloudflare | Yêu cầu của chủ dự án; không phải nuôi server | Phụ thuộc một nhà cung cấp; k8s chỉ còn một service |
-| D4 | Backend Python (FastAPI) trên Python Workers | Cùng ngôn ngữ với bot | **Chưa kiểm chứng** trên gói free; dự phòng TypeScript |
+| D4 | Backend TypeScript (Hono) trên Workers | Spike 1.1 đo Python Worker tốn 38 ms CPU median (>10 ms free) | Khác ngôn ngữ với bot Python |
 | D5 | D1 thay Postgres, Durable Objects thay hub trong bộ nhớ | Đi cùng Workers | Viết lại phần dữ liệu và realtime |
 | D6 | Bot Python `py-cord` trên kind, 1 replica | Voice cần UDP; vẫn luyện được k8s | Máy local phải bật; **chưa kiểm chứng** DAVE |
 | D7 | Gọi model và LLM chỉ từ backend | Secret và xác thực ở một chỗ | Backend nhiều việc hơn |
@@ -321,15 +332,13 @@ Service nào chạy ở đâu: xem [PLAN.md](PLAN.md#service-nào-deploy-ở-đ�
 | Rủi ro | Ảnh hưởng | Ứng phó |
 |---|---|---|
 | Không nhận được audio qua DAVE | Dự án không chạy | Làm thử đầu tiên với 2–3 người nói; dự phòng `discord.js` |
-| Python Worker vượt 10 ms CPU hoặc lỗi trên gói free | Backend không chạy | Làm thử đầu tiên; dự phòng TypeScript (Hono) |
-| WebSocket trên Durable Object bằng Python không chạy | Không có realtime | Kiểm trong bước làm thử; viết riêng Durable Object bằng TypeScript |
 | Next.js render phía server vượt 10 ms CPU | Trang lỗi | Ưu tiên trang tĩnh, lấy dữ liệu ở client |
 | Tiếng Việt chen tiếng Anh nhận sai nhiều | Biên bản kém | Thử giọng thật; dự phòng VietNote |
 | Hạn mức free thay đổi, model bị ngừng | Ngừng một chức năng | Tên model cấu hình được, có giao diện `Transcriber` |
 | UDP từ pod trong kind trên WSL2 không ổn | Bot không chạy trong cụm | Chạy bot bằng Docker ngoài cụm |
 
-## 14. Câu hỏi còn mở
+## 14. Quyết định bổ sung đã chốt
 
-- Họp chủ yếu bằng tiếng Việt, tiếng Anh hay trộn?
-- Ai được xem: chỉ người trong kênh lúc họp, hay mọi thành viên server?
-- Transcript giữ bao lâu?
+- **ASR / Ngôn ngữ:** Không tập trung tinh chỉnh ASR; dùng thẳng Workers AI (`whisper-large-v3-turbo`), giữ interface `Transcriber` gọn để thay nếu cần.
+- **Quyền xem transcript:** Chỉ người từng có mặt trong kênh voice lúc ghi (xác định qua bảng `participants`).
+- **Thời gian lưu transcript:** Lưu vĩnh viễn trên Cloudflare D1 (SQLite), không tự xóa.

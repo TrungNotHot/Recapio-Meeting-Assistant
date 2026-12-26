@@ -10,7 +10,7 @@ export default function DiscordLoginStyled() {
   const handleDiscordLogin = () => {
     try {
       setLoading(true)
-      window.location.href = process.env.NEXT_PUBLIC_DISCORD_OAUTH_URL || "https://discord.com/oauth2/authorize"
+      window.location.href = "/v1/auth/login"
     } catch (error) {
       console.error("Login error:", error)
       alert("Failed to start login process. Please try again.")

@@ -25,7 +25,7 @@ const plans = [
       'Increased usage limits',
       'Advanced tools',
     ],
-    button: { label: 'Choose Pro', href: process.env.NEXT_PUBLIC_STRIPE_PAYMENT_LINK || '#', style: 'bg-gradient-to-r from-blue-500 to-purple-500 text-white hover:from-blue-600 hover:to-purple-600' },
+    button: { label: 'Choose Pro', href: '#', style: 'bg-gradient-to-r from-blue-500 to-purple-500 text-white hover:from-blue-600 hover:to-purple-600' },
     highlight: true,
     badge: 'Most Popular',
   },
@@ -96,4 +96,4 @@ export default function PricingPage() {
       </main>
     </div>
   );
-} 
+}

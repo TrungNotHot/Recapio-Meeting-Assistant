@@ -61,6 +61,24 @@ describe("recapio-backend", () => {
     expect((await app.fetch(new Request("https://test/v1/meetings"), env)).status).toBe(401);
   });
 
+  it("exposes /docs and /openapi.json only when ENABLE_DOCS=true", async () => {
+    const app = createApp();
+    expect((await app.fetch(new Request("https://test/docs"), env)).status).toBe(404);
+    expect((await app.fetch(new Request("https://test/openapi.json"), env)).status).toBe(404);
+
+    const docsEnv = { ...env, ENABLE_DOCS: "true" };
+    const docsRes = await app.fetch(new Request("https://test/docs"), docsEnv);
+    expect(docsRes.status).toBe(200);
+    expect(await docsRes.text()).toContain("SwaggerUIBundle");
+
+    const specRes = await app.fetch(new Request("https://test/openapi.json"), docsEnv);
+    expect(specRes.status).toBe(200);
+    const spec = (await specRes.json()) as { openapi: string; paths: Record<string, unknown> };
+    expect(spec.openapi).toBe("3.1.0");
+    expect(spec.paths["/v1/health"]).toBeDefined();
+    expect(spec.paths["/bot/v1/meetings"]).toBeDefined();
+  });
+
   it("enforces meeting lifecycle, participant access, dedup, ordering, and WS broadcast", async () => {
     let transcribeCalls = 0;
     const fakeTranscriber: Transcriber = {

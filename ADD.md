@@ -22,7 +22,7 @@ Recapio là trợ lý họp cho Discord: ghi lại cuộc họp voice thành ch�
 | F1 | Người dùng gọi lệnh để bot vào, rời kênh voice và bắt đầu, kết thúc ghi |
 | F2 | Bot thông báo trong kênh khi bắt đầu ghi |
 | F3 | Mỗi câu nói được chuyển thành chữ, kèm người nói và thời gian |
-| F4 | Web hiện transcript trực tiếp |
+| F4 | Bot đăng transcript trực tiếp vào Thread trong kênh voice Discord; Web giữ thêm WebSocket nếu người dùng mở xem trực tiếp |
 | F5 | Đăng nhập bằng Discord. Chỉ người tham gia cuộc họp được xem |
 | F6 | Khi cuộc họp kết thúc, tự tạo biên bản (tóm tắt, ý chính, việc cần làm) và gửi link vào kênh. Trên web tạo lại và xuất PDF được |
 | F7 | Hỏi AI về đoạn transcript được chọn |
@@ -113,7 +113,7 @@ Web và API đi chung một địa chỉ `*.workers.dev`, nên không cần doma
 
 | Module | Việc |
 |---|---|
-| `commands` | `/record`, `/stop`. Khi `/stop`: gửi hết câu còn trong hàng đợi, đóng cuộc họp, đăng link biên bản |
+| `commands` | `/record`, `/stop`. Khi `/record`: mở Thread transcript ngay trong kênh voice (ưu tiên Private Thread nếu server hỗ trợ, fallback Public Thread). Khi `/stop`: gửi hết câu còn trong hàng đợi, đóng cuộc họp, đăng link biên bản |
 | `receiver` | Nhận Opus theo từng người (DAVE được giải mã trong thư viện) |
 | `segmenter` | Mỗi người một bộ đệm; ngắt khi im lặng ~0,5s hoặc dài ~15s; bỏ đoạn quá ngắn |
 | `sender` | Đóng gói wav 16 kHz mono, gửi kèm `utteranceId`, thử lại có giãn cách |
@@ -139,7 +139,7 @@ Việc nặng CPU (xử lý audio) để ở bot; backend chỉ chuyển tiếp 
 |---|---|
 | Đăng nhập | Chuyển sang Discord |
 | Danh sách cuộc họp | Các cuộc họp người dùng đã tham gia |
-| Phòng họp | Transcript trực tiếp, hỏi AI, xem, tạo lại và xuất biên bản |
+| Phòng họp | Tập trung tác vụ hậu meeting & quản lý: xem lại/truy vấn transcript, hỏi AI, xem, tạo lại và xuất biên bản PDF (vẫn giữ live WebSocket khi mở cuộc họp đang ghi) |
 
 Build bằng `@opennextjs/cloudflare`. Entry Worker tùy biến chuyển `/v1/*`, gồm cả WebSocket, sang backend trước khi vào Next.js. Trình duyệt chỉ dùng đường dẫn tương đối.
 
@@ -246,7 +246,7 @@ sequenceDiagram
     A-->>O: 201
 ```
 
-Nếu Workers AI lỗi, backend trả 503 và bot gửi lại. Nếu hết hạn mức ngày, backend trả 429, bot dừng gửi và báo trong kênh.
+Sau khi backend trả `201`, bot đăng `text` vừa nhận vào Thread của cuộc họp (gộp/sửa tin gần nhất theo người nói để tránh rate-limit Discord). Nếu Workers AI lỗi, backend trả 503 và bot gửi lại. Nếu hết hạn mức ngày, backend trả 429, bot dừng gửi và báo trong kênh.
 
 Các câu có thể về không đúng thứ tự, nên web sắp xếp theo `started_at`.
 

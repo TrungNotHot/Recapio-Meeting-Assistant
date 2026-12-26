@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { registerAuthRoutes } from "./auth";
+import { registerDocsRoutes } from "./docs";
 import { MeetingRoom } from "./meeting-room";
 import { registerBotRoutes } from "./routes/bot";
 import { registerWebRoutes } from "./routes/web";
@@ -18,6 +19,7 @@ export function createApp(options: AppOptions = {}): Hono<AppEnv> {
     options.getTranscriber ??
     ((env: Env) => new WorkersAiTranscriber(env.AI, env.WHISPER_MODEL || DEFAULT_WHISPER_MODEL));
 
+  registerDocsRoutes(app);
   registerAuthRoutes(app);
   registerBotRoutes(app, getTranscriber);
   registerWebRoutes(app);

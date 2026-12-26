@@ -20,6 +20,7 @@ export interface MeetingItem {
   channel_id: string;
   channel_name: string | null;
   started_by: string;
+  language?: string;
   status: "recording" | "ended";
   started_at: string;
   ended_at: string | null;
@@ -51,11 +52,17 @@ function mergeUtterance(list: Utterance[], incoming: Utterance): Utterance[] {
 }
 
 function formatTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString("vi-VN", {
+  return new Date(iso).toLocaleTimeString("en-US", {
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
   });
+}
+
+function langLabel(lang?: string): string {
+  if (lang === "en") return "EN";
+  if (lang === "auto") return "AUTO";
+  return "VN";
 }
 
 function highlightMatch(text: string, query: string): React.ReactNode {
@@ -119,11 +126,11 @@ export default function TranscriptView({
           return;
         }
         if (res.status === 403) {
-          if (active) setError("Bạn không có quyền xem cuộc họp này.");
+          if (active) setError("You do not have access to this meeting.");
           return;
         }
         if (!res.ok) {
-          if (active) setError("Không tải được transcript.");
+          if (active) setError("Failed to load transcript.");
           return;
         }
         const data = (await res.json()) as { utterances: Utterance[] };
@@ -132,7 +139,7 @@ export default function TranscriptView({
           [...(data.utterances ?? [])].sort((a, b) => a.started_at.localeCompare(b.started_at)),
         );
       } catch {
-        if (active) setError("Lỗi kết nối khi tải transcript.");
+        if (active) setError("Network error while loading transcript.");
       } finally {
         if (active) setLoading(false);
       }
@@ -196,9 +203,10 @@ export default function TranscriptView({
       `# ${displayName}`,
       "",
       `- **Server:** ${meeting.guild_name || meeting.guild_id}`,
-      `- **Kênh:** #${meeting.channel_name || meeting.channel_id}`,
-      `- **Bắt đầu:** ${new Date(meeting.started_at).toLocaleString("vi-VN")}`,
-      `- **Số câu:** ${filtered.length}`,
+      `- **Channel:** #${meeting.channel_name || meeting.channel_id}`,
+      `- **Language:** ${langLabel(meeting.language)}`,
+      `- **Started:** ${new Date(meeting.started_at).toLocaleString("en-US")}`,
+      `- **Lines:** ${filtered.length}`,
       "",
       "---",
       "",
@@ -252,8 +260,8 @@ export default function TranscriptView({
 
   const handleRemove = async () => {
     const msg = isOwner
-      ? `Xóa vĩnh viễn "${displayName}" cùng toàn bộ transcript?`
-      : `Ẩn "${displayName}" khỏi danh sách của bạn?`;
+      ? `Permanently delete "${displayName}" and its entire transcript?`
+      : `Hide "${displayName}" from your list?`;
     if (!window.confirm(msg)) return;
     setBusy(true);
     try {
@@ -274,7 +282,7 @@ export default function TranscriptView({
             <button
               onClick={onMobileBack}
               className="md:hidden mt-0.5 rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-              aria-label="Quay lại danh sách"
+              aria-label="Back to meetings"
             >
               <ArrowLeftIcon className="h-5 w-5" />
             </button>
@@ -294,14 +302,14 @@ export default function TranscriptView({
                     disabled={busy}
                     className="gemini-btn rounded-full px-3.5 py-1 text-xs font-semibold hover:brightness-105 transition cursor-pointer"
                   >
-                    Lưu
+                    Save
                   </button>
                   <button
                     type="button"
                     onClick={() => setEditing(false)}
                     className="rounded-full px-2.5 py-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                   >
-                    Hủy
+                    Cancel
                   </button>
                 </form>
               ) : (
@@ -315,12 +323,15 @@ export default function TranscriptView({
                         setDraftTitle(meeting.title || "");
                         setEditing(true);
                       }}
-                      title="Đổi tên cuộc họp"
+                      title="Rename meeting"
                       className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition cursor-pointer"
                     >
                       <PencilSquareIcon className="h-4 w-4" />
                     </button>
                   )}
+                  <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]">
+                    {langLabel(meeting.language)}
+                  </span>
                   <span
                     className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
                       meeting.status === "recording"
@@ -328,14 +339,14 @@ export default function TranscriptView({
                         : "bg-[var(--bg-hover)] text-[var(--text-muted)]"
                     }`}
                   >
-                    {meeting.status === "recording" ? "Đang ghi" : "Đã kết thúc"}
+                    {meeting.status === "recording" ? "Recording" : "Ended"}
                   </span>
                 </div>
               )}
               <p className="text-xs text-[var(--text-muted)] mt-0.5 truncate">
                 {meeting.guild_name || meeting.guild_id} · #
                 {meeting.channel_name || meeting.channel_id} ·{" "}
-                {new Date(meeting.started_at).toLocaleString("vi-VN")} · {utterances.length} câu
+                {new Date(meeting.started_at).toLocaleString("en-US")} · {utterances.length} lines
               </p>
             </div>
           </div>
@@ -352,25 +363,25 @@ export default function TranscriptView({
               ) : (
                 <ClipboardDocumentIcon className="h-4 w-4" />
               )}
-              <span className="hidden sm:inline">{copied ? "Đã copy" : "Copy"}</span>
+              <span className="hidden sm:inline">{copied ? "Copied" : "Copy"}</span>
             </button>
             <button
               onClick={handleDownloadMd}
               disabled={filtered.length === 0}
               className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] disabled:opacity-40 px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition cursor-pointer"
-              title="Tải .md"
+              title="Download .md"
             >
               <ArrowDownTrayIcon className="h-4 w-4" />
-              <span className="hidden sm:inline">Tải .md</span>
+              <span className="hidden sm:inline">.md</span>
             </button>
             <button
               onClick={handleRemove}
               disabled={busy}
               className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-rose-400 hover:bg-rose-500/10 hover:text-rose-500 disabled:opacity-40 px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition cursor-pointer"
-              title={isOwner ? "Xóa vĩnh viễn cuộc họp" : "Ẩn khỏi danh sách"}
+              title={isOwner ? "Permanently delete meeting" : "Hide from list"}
             >
               {isOwner ? <TrashIcon className="h-4 w-4" /> : <EyeSlashIcon className="h-4 w-4" />}
-              <span className="hidden sm:inline">{isOwner ? "Xóa" : "Ẩn"}</span>
+              <span className="hidden sm:inline">{isOwner ? "Delete" : "Hide"}</span>
             </button>
           </div>
         </div>
@@ -381,7 +392,7 @@ export default function TranscriptView({
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm trong transcript..."
+              placeholder="Search transcript..."
               className="w-full rounded-full border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] py-1.5 pl-9 pr-3 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] outline-none focus:border-[var(--accent)] transition"
             />
           </div>
@@ -395,7 +406,7 @@ export default function TranscriptView({
                     : "bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
-                Tất cả
+                All
               </button>
               {speakers.map(([sid, sname]) => (
                 <button
@@ -417,14 +428,14 @@ export default function TranscriptView({
 
       <div className="flex-1 overflow-y-auto px-4 md:px-6 py-6">
         {loading ? (
-          <p className="text-sm text-[var(--text-muted)]">Đang tải transcript...</p>
+          <p className="text-sm text-[var(--text-muted)]">Loading transcript...</p>
         ) : error ? (
           <p className="text-sm text-rose-500">{error}</p>
         ) : filtered.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--text-muted)]">
             {utterances.length === 0
-              ? "Chưa có câu nói nào được ghi trong cuộc họp này."
-              : "Không tìm thấy câu nào khớp bộ lọc."}
+              ? "No lines recorded in this meeting yet."
+              : "No lines match the current filter."}
           </div>
         ) : (
           <ol className="mx-auto flex max-w-3xl flex-col gap-1.5">

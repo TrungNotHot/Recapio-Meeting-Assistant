@@ -36,7 +36,7 @@ export default function DiscordLoginStyled() {
         </div>
 
         <p className="text-sm text-[var(--text-secondary)] mb-7 leading-relaxed">
-          Đăng nhập bằng Discord để xem lại, tìm kiếm và xuất transcript các cuộc họp bạn từng tham gia.
+          Sign in with Discord to browse, search, and export transcripts from meetings you attended.
         </p>
 
         <button
@@ -44,7 +44,7 @@ export default function DiscordLoginStyled() {
           disabled={loading}
           className="gemini-btn w-full flex items-center justify-center gap-2 rounded-full hover:brightness-105 disabled:opacity-60 px-5 py-3 text-sm font-semibold shadow-md transition cursor-pointer"
         >
-          {loading ? "Đang chuyển hướng..." : "Continue with Discord"}
+          {loading ? "Redirecting..." : "Continue with Discord"}
         </button>
       </div>
     </main>

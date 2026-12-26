@@ -10,7 +10,7 @@ const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("recapio-t
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="vi" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>

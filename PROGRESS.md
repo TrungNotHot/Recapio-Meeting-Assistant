@@ -69,7 +69,9 @@ Cập nhật: 26/12/2026. Thiết kế: [ADD.md](ADD.md) (v0.3). Lộ trình: [P
 
 - **Test đa người nói & đo CPU Hono TS:** Chưa test 2–3 người nói song song và chưa đo CPU time `POST /bot/v1/meetings/:id/utterances` bằng `wrangler tail`.
 - **Spike 1.3 (chất lượng Whisper thật với tiếng Việt–Anh):** Có thể test bằng file audio WAV 16 kHz mono bất kỳ.
-- **Giai đoạn 5–6:** Gemini summary/ask (`5.1`–`5.4`, tạm hoãn), CI/CD GitHub Actions + Workers Logs + Terraform Cloudflare + backup D1.
+- **Giai đoạn 5 (0 đồng — Quản lý & Tra cứu sâu):** Global Search xuyên suốt các cuộc họp (`GET /v1/search?q=...`), danh sách người tham gia (`GET /v1/meetings/:id/participants`) + thời lượng họp, và đánh dấu/ghim câu quan trọng (Bookmarks/Highlights).
+- **Giai đoạn 6 (DevOps):** GitHub Actions test & `wrangler deploy`, Workers Logs, Terraform Cloudflare, backup `wrangler d1 export`.
+- **Hoãn:** Gemini summary/PDF/Ask AI (tạm bỏ để giữ chi phí 0 đồng; có thể cân nhắc Workers AI LLM free tier sau).
 
 ## Lệnh kiểm tra nhanh
 
@@ -94,5 +96,5 @@ just bot-run
 
 1. **Chạy hằng ngày:** `just bot-run` (đã deploy sẵn Cloudflare FE/BE + D1 `recapio-db` + Discord OAuth).
 2. **Việc còn lại (tách branch mới từ `main`):**
+   - **Giai đoạn 5 (`feat/phase-5-search-and-notes`):** Global Search (`GET /v1/search?q=...`), Participants & duration panel, và Utterance Bookmarks/Highlights (0 đồng, dùng D1 có sẵn).
    - **Giai đoạn 6 (`feat/phase-6-devops`):** GitHub Actions test & `wrangler deploy`, Workers Logs, Terraform Cloudflare, backup `wrangler d1 export`.
-   - **Giai đoạn 5 (`feat/phase-5-gemini-summary`, khi cần):** Gemini biên bản tự động, xuất PDF (sanitize DOMPurify), Hỏi AI (`5.1`–`5.4`).

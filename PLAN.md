@@ -107,17 +107,14 @@ Làm trước mọi thứ khác. Code thử, chưa cần đẹp.
 | 4.3 | ~~`deploy/k8s`~~ **Đã bỏ:** chạy bot trực tiếp bằng `just bot-run` | Đã xóa `deploy/k8s/` |
 | 4.4 | justfile — **đã xong** | `dev-*`, `test`, `bot-run/build/up/down` ✅ |
 
-## Giai đoạn 5 – Biên bản và Hỏi AI (Gemini)
-
-Làm sau khi bot chạy, để thử trên transcript thật.
+## Giai đoạn 5 – Quản lý & Tra cứu sâu (0 đồng)
 
 | # | Việc | Đạt khi |
 |---|---|---|
-| 5.1 | Backend: tạo biên bản bằng model Gemini cấu hình qua biến môi trường (mặc định bản Flash hiện hành) khi đóng cuộc họp; Gemini lỗi vẫn đóng được | Đóng cuộc họp là có biên bản |
-| 5.2 | Bot: khi `/stop` gửi hết hàng đợi rồi mới đóng, đăng link vào kênh | Link mở ra biên bản đủ cả câu cuối |
-| 5.3 | Web: xem, tạo lại, xuất PDF (có làm sạch HTML / sanitize trước khi xuất PDF) | Xuất được PDF |
-| 5.4 | Hỏi AI về đoạn được chọn | Người ngoài cuộc họp bị 403 |
-| 5.5 | Thiết kế lại UI FE theo vai trò hậu meeting & quản lý — **đã deploy** (`feat/fe-redesign`: workspace 2 cột, xóa/ẩn cuộc họp Cách A, đổi tên, tìm kiếm/lọc người nói, copy/tải `.md`, bỏ `/pricing`/`/products`/`/blog`) | Build tĩnh 4 route & live `200` ✅ |
+| 5.1 | Global Search (`GET /v1/search?q=...`) xuyên suốt mọi cuộc họp user từng tham gia | Chỉ trả về kết quả từ cuộc họp có trong `participants`, bấm nhảy đúng dòng |
+| 5.2 | Danh sách người tham gia (`GET /v1/meetings/:id/participants`) + thời lượng họp | Hiện tên, giờ vào/ra (`first_joined_at`/`last_left_at`) và tổng thời lượng |
+| 5.3 | Đánh dấu / ghim câu quan trọng (Bookmarks/Highlights) | Ghim/bỏ ghim trên transcript, lọc nhanh câu đã ghim, giữ khi export `.md` |
+| 5.4 | Thiết kế lại UI FE theo vai trò hậu meeting & quản lý — **đã deploy** (`feat/fe-redesign`: workspace 2 cột Gemini Light/Dark 115%, đổi tên, xóa/ẩn Cách A, tìm kiếm/lọc người nói, copy/tải `.md`, tiếng Anh + badge ngôn ngữ) | Build tĩnh 4 route & live `200` ✅ |
 
 ## Giai đoạn 6 – DevOps
 
@@ -127,6 +124,10 @@ Làm sau khi bot chạy, để thử trên transcript thật.
 | 6.2 | Workers Logs cho API | Theo dõi lỗi & CPU time |
 | 6.3 | Terraform cho tài nguyên Cloudflare (D1, binding cần tạo trước) | `plan` không có thay đổi lạ |
 | 6.4 | `wrangler d1 export` định kỳ | Khôi phục được dữ liệu |
+
+## Hoãn / Tùy chọn (AI Biên bản)
+
+- **Gemini Summary / PDF / Ask AI:** Tạm hoãn để giữ chi phí 0 đồng (Gemini API có thể tốn phí). Khi cần có thể cân nhắc Gemini free tier hoặc Workers AI LLM miễn phí.
 
 ## Dọn dẹp
 

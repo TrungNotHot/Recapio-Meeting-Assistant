@@ -26,6 +26,9 @@ cf-secrets:
         fi
     done
 
+db-migrate:
+    cd recapio-backend && npx --no-install wrangler d1 migrations apply recapio-db --remote
+
 deploy-be:
     cd recapio-backend && npm run deploy
 
